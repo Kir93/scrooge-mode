@@ -168,16 +168,16 @@ mv "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json.bak" "${CLAUDE_CONFIG_DIR:
 mv "${CODEX_HOME:-$HOME/.codex}/config.toml.bak" "${CODEX_HOME:-$HOME/.codex}/config.toml"
 ```
 
-## Flags (lean on by default)
+## Flags (lean off by default)
 
-`lean` (minimal code output) is **on by default** — `/scrooge` trims over-engineering and narration, never correctness (its fragment pins the safety floor). Measured on top of `full`, paired against the same register without the flag: **KO +17.6%** (95% CI 10.2–43.7%) / **EN +18.1%** (95% CI 10.7–28.3%), est, prose-only, `claude-opus-4-8`, 8 prompts × 3 runs each. Reproduce with `python3 benchmarks/report.py --input results-lean2-{ko,en}.jsonl --baseline scrooge:{ko,en}/full --paired --drop-tool-rows`. These supersede the KO +34.6% / EN +10.3% pair published through v0.22.1 ([why](benchmarks/README.md#the-lean-flag-numbers)). To change the default:
+`lean` (minimal code output) is **off by default** (it was on from v0.11.0 through v0.31.0). It trims over-engineering and narration; its fragment pins a safety floor, but that does not make it lossless on code. Measured on top of `full`, paired against the same register without the flag: **KO +17.6%** (95% CI 10.2–43.7%) / **EN +18.1%** (95% CI 10.7–28.3%), est, prose-only, `claude-opus-4-8`, 8 prompts × 3 runs each. Reproduce with `python3 benchmarks/report.py --input results-lean2-{ko,en}.jsonl --baseline scrooge:{ko,en}/full --paired --drop-tool-rows`. These supersede the KO +34.6% / EN +10.3% pair published through v0.22.1 ([why](benchmarks/README.md#the-lean-flag-numbers)). Those are prose numbers. On coding work, a 2026-10 A/B in the maintainer's environment (not third-party reproducible) found `lean` cut total cost ~21–31% but lost a blind diff judgment 1–3 against no flag and skipped an explicit requirement in 4 of 4 runs (no flag: 2 of 4), so it no longer ships on. An upgrade from v0.31.0 or older turns a saved `lean` off once (a `SCROOGE_DEFAULT_FLAGS=lean` setting keeps it). To turn it on:
 
-- Per session: `/scrooge … nolean` (drop lean).
+- Per session: `/scrooge … lean` (`nolean` turns it off).
 - Globally via your shell profile:
 
 ```bash
-export SCROOGE_DEFAULT_FLAGS=lean       # lean on (the default)
-export SCROOGE_DEFAULT_FLAGS=           # disable all flags
+export SCROOGE_DEFAULT_FLAGS=lean       # lean on
+export SCROOGE_DEFAULT_FLAGS=           # no flags (same as unset, the default)
 ```
 
 Only `lean` is honored; unknown tokens are ignored. (Activating with `/scrooge …` also saves a **global default** that auto-activates new sessions until `/scrooge off`.)

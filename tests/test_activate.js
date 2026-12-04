@@ -73,7 +73,7 @@ function runHook(configDir, prompt, extra = {}, envOverrides = {}) {
       CLAUDE_CONFIG_DIR: configDir,
       CLAUDE_PLUGIN_ROOT: path.join(REPO_ROOT, 'plugin'),
       // Pin flags off here so lang/dial mechanics stay deterministic regardless of
-      // the on-by-default flag policy; default-on is covered by test_flags.js.
+      // the default flag policy; the default is covered by test_flags.js.
       SCROOGE_DEFAULT_FLAGS: '',
       ...envOverrides,
     },

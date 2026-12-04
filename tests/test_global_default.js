@@ -298,24 +298,74 @@ test('SessionStart injection header surfaces active flags (ko/full + lean)', () 
   assert.match(ctx, /SCROOGE MODE ACTIVE — ko\/full \+ lean/); // confirmation names lean
 });
 
-test('upgrade + active session missing a now-default flag → auto-applied + FYI note', () => {
-  const cfg = freshConfig();
-  writeVersionMarker('0.0.0-old', versionFile(cfg));
-  writeState({ lang: 'ko', dial: 'full', flags: [] }, defaultFile(cfg)); // stale default, no lean
-  // Direct spawn with no SCROOGE_DEFAULT_FLAGS so defaultFlags() = ['lean'].
+// Spawn the SessionStart hook with SCROOGE_DEFAULT_FLAGS unset (or set to `flagsEnv`)
+// so the real default policy applies; returns the injected context.
+function runSessionStartPolicy(cfg, sid, flagsEnv) {
   const env = { ...process.env, CLAUDE_CONFIG_DIR: cfg, CLAUDE_PLUGIN_ROOT: path.join(REPO_ROOT, 'plugin') };
   delete env.SCROOGE_DEFAULT_FLAGS;
+  if (flagsEnv !== undefined) env.SCROOGE_DEFAULT_FLAGS = flagsEnv;
   const r = spawnSync(process.execPath, [SESSION_START_HOOK], {
-    input: JSON.stringify({ session_id: 'sessA' }),
+    input: JSON.stringify({ session_id: sid }),
     encoding: 'utf8',
     env,
   });
   assert.equal(r.status, 0, `hook exited ${r.status}: ${r.stderr}`);
-  const ctx = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : null;
+}
+
+test('upgrade + env opt-in to a flag the session lacks → auto-applied + FYI note', () => {
+  const cfg = freshConfig();
+  writeVersionMarker('0.0.0-old', versionFile(cfg));
+  writeState({ lang: 'ko', dial: 'full', flags: [] }, defaultFile(cfg)); // pre-lean default
+  const ctx = runSessionStartPolicy(cfg, 'sessA', 'lean');
   assert.match(ctx, /SCROOGE MODE ACTIVE — ko\/full \+ lean/); // lean auto-applied to the injection
   assert.match(ctx, /lean is now ON by default and applied/); // FYI note (not "re-run")
   // …and persisted to BOTH the session state and the saved default:
   assert.deepEqual(reg(readState(stateFile(cfg, 'sessA'))), { lang: 'ko', dial: 'full', flags: ['lean'] });
+  assert.deepEqual(readState(defaultFile(cfg)), { lang: 'ko', dial: 'full', flags: ['lean'] });
+});
+
+// lean was default-on through v0.31.0, so a `lean` saved by then came from the old
+// default. Upgrading past it drops lean once, from the session and the saved default.
+test('upgrade from a lean-default release drops the saved lean + FYI note', () => {
+  const cfg = freshConfig();
+  writeVersionMarker('0.30.0', versionFile(cfg)); // a lean-default release, older than the installed one
+  writeState({ lang: 'ko', dial: 'full', flags: ['lean'] }, defaultFile(cfg));
+  const ctx = runSessionStartPolicy(cfg, 'sessA');
+  assert.match(ctx, /SCROOGE MODE ACTIVE — ko\/full/);
+  assert.doesNotMatch(ctx, /ko\/full \+ lean/); // the injection carries no lean fragment
+  assert.match(ctx, /lean is now OFF by default and was turned off/);
+  assert.deepEqual(reg(readState(stateFile(cfg, 'sessA'))), { lang: 'ko', dial: 'full', flags: [] });
+  assert.deepEqual(readState(defaultFile(cfg)), { lang: 'ko', dial: 'full', flags: [] });
+});
+
+test('an off-tombstoned session still clears the stale lean from the saved default', () => {
+  const cfg = freshConfig();
+  runActivate(cfg, '/scrooge off', 'sessA'); // tombstone this session
+  writeVersionMarker('0.30.0', versionFile(cfg)); // a lean-default release, older than the installed one
+  writeState({ lang: 'ko', dial: 'full', flags: ['lean'] }, defaultFile(cfg));
+  const ctx = runSessionStartPolicy(cfg, 'sessA');
+  assert.doesNotMatch(ctx || '', /now OFF by default/); // inactive session: no notice
+  assert.deepEqual(readState(defaultFile(cfg)), { lang: 'ko', dial: 'full', flags: [] });
+});
+
+test('a lean opt-in made after the default flipped survives later upgrades', () => {
+  const cfg = freshConfig();
+  writeVersionMarker('0.32.0', versionFile(cfg)); // newer than DEFAULT_OFF_AFTER.lean
+  writeState({ lang: 'ko', dial: 'full', flags: ['lean'] }, defaultFile(cfg));
+  const ctx = runSessionStartPolicy(cfg, 'sessA');
+  assert.match(ctx, /SCROOGE MODE ACTIVE — ko\/full \+ lean/);
+  assert.doesNotMatch(ctx, /now OFF by default/);
+  assert.deepEqual(readState(defaultFile(cfg)), { lang: 'ko', dial: 'full', flags: ['lean'] });
+});
+
+test('SCROOGE_DEFAULT_FLAGS=lean keeps lean across the default-off upgrade', () => {
+  const cfg = freshConfig();
+  writeVersionMarker('0.30.0', versionFile(cfg)); // a lean-default release, older than the installed one
+  writeState({ lang: 'ko', dial: 'full', flags: ['lean'] }, defaultFile(cfg));
+  const ctx = runSessionStartPolicy(cfg, 'sessA', 'lean');
+  assert.match(ctx, /SCROOGE MODE ACTIVE — ko\/full \+ lean/);
+  assert.doesNotMatch(ctx, /now OFF by default/);
   assert.deepEqual(readState(defaultFile(cfg)), { lang: 'ko', dial: 'full', flags: ['lean'] });
 });
 

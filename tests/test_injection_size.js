@@ -54,13 +54,13 @@ function injection(lang, flags) {
 }
 
 // Drive the real SessionStart hook into its longest output: an active session
-// upgraded from a pre-default-flag release (so the default flags are auto-applied
-// with their FYI note) and behind a newer release (so the update notice fires).
+// upgraded from a release where lean was default-on (so it is dropped with its FYI
+// note) and behind a newer release (so the update notice fires).
 function longestSessionStart(lang) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scrooge-inj-'));
   tmpDirs.push(dir);
   const sid = 'inj';
-  writeState({ lang, dial: 'full', flags: [] }, path.join(dir, '.scrooge', 'sessions', sid));
+  writeState({ lang, dial: 'full', flags: ['lean'] }, path.join(dir, '.scrooge', 'sessions', sid));
   writeVersionMarker('0.0.0', path.join(dir, '.scrooge', 'version'));
   // Fresh checkedAt: the once-a-day background refresh is skipped, so no network.
   writeUpdateCache(
@@ -93,7 +93,7 @@ for (const lang of VALID_LANGS) {
     const ctx = longestSessionStart(lang);
     // Both notices must actually be in the measured output; if a gate stops one
     // from firing here, the overhead below silently drops to zero.
-    assert.match(ctx, /now ON by default/, `${lang}: auto-applied flag note did not fire`);
+    assert.match(ctx, /now OFF by default/, `${lang}: dropped-flag note did not fire`);
     assert.match(ctx, /newer Scrooge is available/, `${lang}: update notice did not fire`);
 
     const defaultInjection = injection(lang, DEFAULT_ON_FLAGS);

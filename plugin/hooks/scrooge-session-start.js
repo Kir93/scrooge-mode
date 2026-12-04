@@ -33,6 +33,7 @@ import {
   isUpdateCheckDisabled,
   defaultFlags,
   DEFAULT_ON_SINCE,
+  DEFAULT_OFF_AFTER,
   isOffTombstone,
   sweepStaleState,
   migrateLegacyState,
@@ -93,7 +94,7 @@ function buildUpgradeNotice({ from, to }) {
 
 // On a version upgrade, fold any newly-default-on flags (defaultFlags(), env-aware)
 // into both the session state and the saved global default, so an existing user
-// picks up new defaults (e.g. lean) automatically — re-running `/scrooge ko` would
+// picks up new defaults automatically — re-running `/scrooge ko` would
 // NOT, since it preserves the saved flags. Gated on the bump crossing the flag's
 // DEFAULT_ON_SINCE release, so an opt-out made after that release is never undone.
 // SCROOGE_DEFAULT_FLAGS='' (global opt-out) → defaultFlags() empty → no-op.
@@ -107,6 +108,39 @@ function applyNewDefaultFlags(statePath, state, from) {
   const def = readState(getDefaultPath());
   if (def) writeState({ lang: def.lang, dial: def.dial, flags: state.flags }, getDefaultPath()); // never an activatedAt
   return added;
+}
+
+// On a version upgrade from a release where a flag was still default-on (at or
+// before DEFAULT_OFF_AFTER), drop that flag once from the saved global default and,
+// when active, from this session — the old default put it there, not the user. An
+// env opt-in (defaultFlags() still lists it) keeps it. Runs on inactive sessions
+// too, so an off-tombstoned session cannot leave the stale default behind.
+// Returns the flags dropped from this session's state, or null.
+function retireDefaultOffFlags(statePath, state, from) {
+  const keep = defaultFlags();
+  const retired = (f) =>
+    DEFAULT_OFF_AFTER[f] !== undefined && !semverGt(from, DEFAULT_OFF_AFTER[f]) && !keep.includes(f);
+  const def = readState(getDefaultPath());
+  if (def && def.flags.some(retired)) {
+    writeState({ lang: def.lang, dial: def.dial, flags: def.flags.filter((f) => !retired(f)) }, getDefaultPath()); // never an activatedAt
+  }
+  if (!state) return null;
+  const dropped = state.flags.filter(retired);
+  if (!dropped.length) return null;
+  state.flags = state.flags.filter((f) => !retired(f));
+  writeState(state, statePath);
+  return dropped;
+}
+
+// FYI note after dropping a no-longer-default flag — tells the user their default
+// behavior changed and how to opt back in, without asking them to re-run.
+function buildRetiredNotice({ from, to }, dropped) {
+  const v = dropped.length > 1 ? 'are' : 'is';
+  return (
+    `Scrooge update (v${from} → v${to}): ${dropped.join(', ')} ${v} now OFF by default and ` +
+    `was turned off for this session. Briefly tell the user, in their language, that this ` +
+    `changed (turn it back on with \`/scrooge ${dropped[0]}\` if wanted).`
+  );
 }
 
 // FYI note after auto-applying new default flags — tells the user their default
@@ -215,6 +249,10 @@ function handlePayload(data) {
     const updateNotice = maybeUpdateNotice(root, source, eligible);
     scheduleUpdateRefresh(source);
 
+    // On a version bump, drop flags that are no longer default-on from the saved
+    // default and this session (before assembleRuleBody, so the injection matches).
+    const retired = upgraded ? retireDefaultOffFlags(getStatePath(sessionKey), state, upgraded.from) : null;
+
     if (!state) {
       // Inactive session: announce re-activation only on a version upgrade AND
       // when prior-activation evidence exists that the upgrade may have stranded —
@@ -240,6 +278,7 @@ function handlePayload(data) {
     const body = assembleRuleBody(root, state.lang, state.dial, state.flags);
     if (!body) return;
     let ctx = buildFullInjection(state.lang, state.dial, body, state.flags);
+    if (retired) ctx += '\n\n' + buildRetiredNotice(upgraded, retired);
     if (applied) ctx += '\n\n' + buildAppliedNotice(upgraded, applied);
     if (updateNotice) ctx += '\n\n' + updateNotice;
     emit(ctx);

@@ -70,11 +70,11 @@ test('parseFlagList keeps whitelisted tokens, drops unknowns, dedups in order', 
   assert.deepEqual(parseFlagList(null), []);
 });
 
-test('defaultFlags: lean ON by default when unset, env overrides (incl. empty = off)', () => {
+test('defaultFlags: lean OFF by default when unset, env overrides (incl. empty = off)', () => {
   const prev = process.env.SCROOGE_DEFAULT_FLAGS;
   try {
     delete process.env.SCROOGE_DEFAULT_FLAGS;
-    assert.deepEqual(defaultFlags(), ['lean']); // unset → lean on
+    assert.deepEqual(defaultFlags(), []); // unset → lean off
     process.env.SCROOGE_DEFAULT_FLAGS = '';
     assert.deepEqual(defaultFlags(), []); // explicit empty → opt out of all
     process.env.SCROOGE_DEFAULT_FLAGS = 'lean';
@@ -87,10 +87,10 @@ test('defaultFlags: lean ON by default when unset, env overrides (incl. empty = 
   }
 });
 
-test('a fresh activation with no SCROOGE_DEFAULT_FLAGS turns lean ON', () => {
+test('a fresh activation with no SCROOGE_DEFAULT_FLAGS leaves lean OFF', () => {
   const cfg = freshConfig();
   // Spawn directly (not the env-pinned helper) so the child sees no env override
-  // and exercises the real on-by-default policy (lean on).
+  // and exercises the real default policy (lean off).
   const env = { ...process.env, CLAUDE_CONFIG_DIR: cfg, CLAUDE_PLUGIN_ROOT: path.join(REPO_ROOT, 'plugin') };
   delete env.SCROOGE_DEFAULT_FLAGS;
   const r = spawnSync(process.execPath, [HOOK], {
@@ -102,7 +102,7 @@ test('a fresh activation with no SCROOGE_DEFAULT_FLAGS turns lean ON', () => {
   assert.deepEqual(reg(readState(path.join(cfg, '.scrooge', 'sessions', 'flags'))), {
     lang: 'ko',
     dial: 'full',
-    flags: ['lean'],
+    flags: [],
   });
 });
 

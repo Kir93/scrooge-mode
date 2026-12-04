@@ -68,7 +68,7 @@ Source of truth는 [CLAUDE.md Conventions](CLAUDE.md#conventions). 요약:
 활성화는 registry-driven dispatch라 새 언어는 분기 추가가 아니라 데이터 추가:
 
 1. `plugin/rules/{lang}/full.md`와 `lean` fragment `plugin/rules/{lang}/fragments/lean.md` 신규 작성.
-2. `registry.json[lang]`에 `full` path 추가 + `registry.json.fragments[lang]`에 `lean` path 추가. `VALID_LANGS`가 최상위 언어 키에서 derive되므로 slash parser·rule loader가 코드 수정 없이 언어 인식. `lean`은 기본 on이라 fragment 없이 등록하면 그 기본 flag가 죽은 채 출하됨; registry 언어에 `fragments[lang].lean`이 없거나 경로가 실재 파일을 가리키지 않으면 `test_registry_parity.js`가 fail.
+2. `registry.json[lang]`에 `full` path 추가 + `registry.json.fragments[lang]`에 `lean` path 추가. `VALID_LANGS`가 최상위 언어 키에서 derive되므로 slash parser·rule loader가 코드 수정 없이 언어 인식. fragment 없이 등록하면 그 언어에서 `/scrooge … lean`이 조용히 무효가 됨; registry 언어에 `fragments[lang].lean`이 없거나 경로가 실재 파일을 가리키지 않으면 `test_registry_parity.js`가 fail.
 3. `plugin/hooks/lang-meta.js`에 `LANG_META[lang]` 1행 추가 — `reminder`(full body), `countermand`, `flagHint`, `nlCue`(activate/off/negate/meta/strong). per-turn reminder·off countermand·자연어 활성화를 구동; 없으면 rule은 로드되나 reminder·NL cue 부재. `test_registry_parity.js`가 행 누락 언어를 fail 처리.
 4. sample output 5건 생성 후 [docs/ko-qa-checklist.md](docs/ko-qa-checklist.md)와 같은 QA checklist로 self-check: register 일관, code/error/technical term 원문, safety prose, 조사 드롭 명확성, honorific policy.
 5. README, INSTALL, CONTRIBUTING mirror 검토. 새 언어가 설치/활성화/기여 흐름을 바꾸면 user-facing docs 갱신.

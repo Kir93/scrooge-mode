@@ -13,7 +13,7 @@ Scrooge makes Claude answer in a compressed register: no filler, no hedging, no 
 - `/scrooge-stats` reports the measured output tokens and estimated savings for the session.
 - In Claude Code, plain language works too, in a short standalone prompt: "talk like scrooge" or "스크루지처럼 답해줘" turns it on, and "stop scrooge" turns it off.
 
-The `lean` flag (minimal code output) is on by default. Turn it off for a session with `/scrooge … nolean`.
+The `lean` flag (minimal code output) is off by default; it cost quality on coding work. Turn it on for a session with `/scrooge … lean`.
 
 ## Supported surfaces
 

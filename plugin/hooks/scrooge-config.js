@@ -75,19 +75,26 @@ export function migrateDial(dial) {
 // Behavior/input flags, orthogonal to dial. Whitelist-only: any token outside
 // this set is dropped (never persisted, never injected). `lean` is the lone flag.
 export const VALID_FLAGS = ['lean'];
-// `lean` is ON by default — it cuts bloat (over-engineering, alternative-narration),
-// never correctness (its fragment pins the safety floor). Measured on top of `full`,
-// paired against the same register without the flag: KO +17.6% / EN +18.1%
-// (8 prompts x 3 runs), est, prose-only, claude-opus-4-8 — README "Flags" holds the
-// CIs and supersedes the v0.22.1 KO +34.6% / EN +10.3% pair.
+// `lean` is OFF by default (it was on from v0.11.0 through v0.31.0). On prose it
+// cuts bloat: measured on top of `full`, paired against the same register without
+// the flag, KO +17.6% / EN +18.1% (8 prompts x 3 runs), est, prose-only,
+// claude-opus-4-8 — README "Flags" holds the CIs.
 // Reproduce: benchmarks/report.py --input results-lean2-{ko,en}.jsonl
 //            --baseline scrooge:{ko,en}/full --paired --drop-tool-rows
-// Opt out with `nolean` / SCROOGE_DEFAULT_FLAGS.
-export const DEFAULT_ON_FLAGS = ['lean'];
-// The release each default-on flag became default. An upgrade folds a flag in only
-// when it crosses that release, so a later `/scrooge no<flag>` survives every
-// subsequent bump instead of being undone by the next one.
+// It is off because on coding work it costs quality: a 2026-10 coding A/B cut total
+// cost ~21-31% but lost a blind diff judgment 1-3 against no flag and skipped an
+// explicit requirement in 4 of 4 runs (no flag: 2 of 4). Opt in with `lean` /
+// SCROOGE_DEFAULT_FLAGS.
+export const DEFAULT_ON_FLAGS = [];
+// The release each flag became default-on. An upgrade folds a default-on flag
+// (defaultFlags(), so only an env opt-in for lean now) in only when it crosses
+// that release, so a later `/scrooge no<flag>` survives every subsequent bump.
 export const DEFAULT_ON_SINCE = { lean: '0.11.0' };
+// The last release each formerly default-on flag shipped on by default. An upgrade
+// from that release or older drops the flag from saved state once: it was put there
+// by the old default, not by a choice (an explicit opt-in was a no-op then). An
+// opt-in made after that release survives every later bump.
+export const DEFAULT_OFF_AFTER = { lean: '0.31.0' };
 export const DEFAULT_STATE = { lang: 'en', dial: 'full', flags: [...DEFAULT_ON_FLAGS] };
 
 // Parse a comma-separated flag list (e.g. SCROOGE_DEFAULT_FLAGS) into a
@@ -105,8 +112,8 @@ export function parseFlagList(raw) {
 }
 
 // Activation-default flags. SCROOGE_DEFAULT_FLAGS overrides when SET — including
-// an empty value, which disables all flags. When UNSET, flags default ON
-// (DEFAULT_ON_FLAGS) so a bare `/scrooge` already delivers maximal reduction.
+// an empty value, which disables all flags. When UNSET, the defaults are
+// DEFAULT_ON_FLAGS (none today).
 export function defaultFlags() {
   const raw = process.env.SCROOGE_DEFAULT_FLAGS;
   if (raw === undefined) return [...DEFAULT_ON_FLAGS];
