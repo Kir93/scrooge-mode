@@ -32,3 +32,6 @@ benchmarks/fidelity/results-*.jsonl
 # direct `npx skills add` invocations bypass that, so guard the git tree too.
 .agents/
 skills-lock.json
+
+# Python bytecode from benchmark scripts
+__pycache__/
