@@ -14,7 +14,7 @@ jobs:
 
     steps:
       - name: Checkout pushed tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # Check out the tagged commit, not main HEAD, so the version gate below
           # reads the six sources from the tag's tree and compares them to the
@@ -23,7 +23,7 @@ jobs:
           ref: ${{ github.ref }}
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
