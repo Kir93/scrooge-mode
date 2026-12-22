@@ -16,7 +16,7 @@
 
 > 这是一个 best-effort 的中文着陆页。完整规格、benchmark、methodology 请参阅 canonical 的[英文 README](README.md)。
 
-面向 AI 编码 agent 的输出压缩 skill。同样的答案,用更少的 token 返回 — 压缩的只是**输出**,reasoning、thinking、正确性都不动。KO-first 的 pentalingual(KO/EN/JA/HI/ZH)设计。
+面向 AI 编码 agent 的输出压缩 skill。同样的答案,用更少的 token 返回 — 压缩的只是**输出**,reasoning、thinking 不动。变短的回答会丢掉什么(例如安全警告),见[英文 README](README.md#core-preservation)的实测结果。KO-first 的 pentalingual(KO/EN/JA/HI/ZH)设计。
 
 中文 register 与 JA/HI 不同:中文是**孤立语**,没有可删的敬语形态素·格助词,所以不套用韩语机制,而是 **zh-native** 新设计 — 删礼貌层(`请`/`您`)、保守删冗余结构助词(`的`/`了`/`着`)与量词、删连接词 filler,保持简体中文正文并把英文技术词按 code-mix 保留原形。现代简洁体,不是 caveman 的文言(wenyan)。CJK 的 token 低效正好是压缩的自然目标。
 

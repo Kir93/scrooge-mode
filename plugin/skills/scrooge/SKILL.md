@@ -2,7 +2,7 @@
 name: scrooge
 description: >
   KO-first pentalingual (KO/EN/JA/HI/ZH) LLM output-compression mode. Cuts output tokens by
-  answering in a compressed register while keeping full technical accuracy.
+  answering in a compressed register that aims to keep the answer, its reason and safety warnings.
   Persona = token miser ("Scrooge"). One dial (full) per language.
   Use when the user says "/scrooge", "scrooge mode", "압축 모드", "토큰 아껴",
   "スクルージモード", "स्क्रूज मोड", "斯克鲁奇模式", "be terse", or asks for fewer output tokens.

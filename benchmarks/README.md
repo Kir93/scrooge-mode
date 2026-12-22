@@ -781,7 +781,7 @@ The pre-bullet `full` arm is the parent commit's `rules/ko/full.md`.
 
 ## Per-language detail
 
-The root README carries one table per language plus a combined JA/HI/ZH table. This section holds the per-register design notes and the isolation caveat each measurement needs — moved here so the README stays a summary.
+The root README carries one table per language plus a combined JA/HI/ZH table. This section holds the per-register design notes and the isolation caveat each measurement needs — moved here so the README stays a summary. The fidelity readings here are `claude-opus-4-8` claim-preservation; the newer [core-preservation](#core-preservation--the-passfail-judge) verdicts do find lost safety warnings and a few wrong answers.
 
 **Mini English sample (`en/full`)**
 
@@ -1180,6 +1180,12 @@ answer**, the **key reason**, **factual accuracy** (nothing altered or wrong) an
 - A prompt that any arm lost is left out of every arm, and named on stderr.
 - The claim-preservation `score` stays on the row for reporting. `--no-claim-score` skips
   it and halves the judge calls.
+- **The gate.** Scrubbed rows go to `published/results-{lang}-core-v{ver}.jsonl` (three
+  digits: 0.31 is `v031`, 1.0 is `v100`), each naming its held-out `corpus`, and
+  `npm test` recomputes the verdict from the newest file per language. A new language must
+  pass (`tests/test_core_fidelity_floor.js`) and save at least half
+  (`tests/test_savings_floor.js`) to be in the registry. The original five are reported
+  instead: `tests/test_doc_parity.js` holds each README verdict to the rows.
 - **Calibration.** [`published/core-calibration.jsonl`](./published/core-calibration.jsonl)
   holds 15 written question/reference/candidate pairs with labels: three each that only
   drop secondary material, miss the answer, miss the key reason, state something wrong,

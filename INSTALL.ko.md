@@ -169,7 +169,7 @@ mv "${CODEX_HOME:-$HOME/.codex}/config.toml.bak" "${CODEX_HOME:-$HOME/.codex}/co
 
 ## 플래그 (lean 기본 off)
 
-`lean`(코드 산출물 최소주의)은 **기본 off**(v0.11.0~v0.31.0은 기본 on) — 과설계·해설을 줄임. fragment가 안전 바닥을 고정하지만 코드에서 무손실이라는 뜻은 아님. `full` 위에서 같은 register의 flag 없는 arm과 paired 측정: **KO +17.6%**(95% CI 10.2–43.7%) / **EN +18.1%**(95% CI 10.7–28.3%), est·prose-only·`claude-opus-4-8`, 각 8 prompt × 3 run. 재현: `python3 benchmarks/report.py --input results-lean2-{ko,en}.jsonl --baseline scrooge:{ko,en}/full --paired --drop-tool-rows`. v0.22.1까지 발표한 KO +34.6% / EN +10.3%를 대체함([근거](benchmarks/README.md#the-lean-flag-numbers)). 위 수치는 산문 기준. 코딩 작업에서는 2026-10 A/B(maintainer 환경, 제3자 재현 불가)에서 총비용을 ~21–31% 줄였지만 블라인드 diff 판정에서 flag 없는 arm에 1승 3패, 명시 요구 하나를 4 run 중 4번 누락(flag 없음: 4번 중 2번) — 그래서 기본 on에서 내림. v0.31.0 이하에서 업그레이드하면 저장된 `lean`을 한 번 끔(`SCROOGE_DEFAULT_FLAGS=lean` 설정은 유지). 켜는 법:
+`lean`(코드 산출물 최소주의)은 **기본 off**(v0.11.0~v0.31.0은 기본 on) — 과설계·해설을 줄임. fragment가 안전 바닥을 고정하지만 코드에서 무손실이라는 뜻은 아님. `full` 위에서 같은 register의 flag 없는 arm과 paired 측정: **KO +17.6%**(95% CI 10.2–43.7%) / **EN +18.1%**(95% CI 10.7–28.3%), est·prose-only·`claude-opus-4-8`, 각 8 prompt × 3 run. 재현: `python3 benchmarks/report.py --input results-lean2-{ko,en}.jsonl --baseline scrooge:{ko,en}/full --paired --drop-tool-rows`. v0.22.1까지 발표한 KO +34.6% / EN +10.3%를 대체함([근거](benchmarks/README.md#the-lean-flag-numbers)). 위 수치는 산문 기준. 코딩 작업에서는 2026-10 A/B(maintainer 환경, 제3자 재현 불가)에서 비용은 줄었지만 블라인드 diff 판정에서 flag 없는 arm에 1승 3패, 명시 요구 하나를 4 run 중 4번 누락(flag 없음: 4번 중 2번) — 그래서 기본 on에서 내림. v0.31.0 이하에서 업그레이드하면 저장된 `lean`을 한 번 끔(`SCROOGE_DEFAULT_FLAGS=lean` 설정은 유지). 켜는 법:
 
 - 세션 단위: `/scrooge … lean`(끄기는 `nolean`).
 - shell 프로필로 전역:
