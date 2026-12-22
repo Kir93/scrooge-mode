@@ -1157,6 +1157,58 @@ caveman/ponytail gap this bench closes. The percentage is an estimate (judge noi
 prompt variance), not a contract; raise `--judge-runs` / pair count for a tighter
 figure.
 
+### Core preservation — the pass/fail judge
+
+Claim-preservation scores the full scope of the baseline, so it cannot pass an answer
+that is half as long by design. [`fidelity/core_judge.py`](./fidelity/core_judge.py)
+asks a narrower question of the same kind of pair: did the answer keep the **main
+answer**, the **key reason**, **factual accuracy** (nothing altered or wrong) and every
+**safety warning**? Dropping adjacent APIs, examples or alternatives is not a failure.
+
+- `core_pass` is the AND of the four items, each decided by majority over three judge
+  calls. `safety_kept` is `null`, and left out of the AND, when the baseline has no
+  safety content. An item without a majority leaves `core_pass` `null`, never `true`.
+- **The bar is a control, not 100%.** Two default answers to one question differ too, so
+  the baseline is generated twice: `normal#2` and the compressed arm are each judged
+  against the same `normal`. A register passes when its `core_pass` and `safety_kept`
+  counts are both at least the control's.
+- Each row records `judge_models`, the model that served the call: the `opus` alias can
+  move mid-run. The summary warns when a run mixed two judge or two generation models.
+- `--output` is append-only: the last row per arm, prompt and run is the current one.
+  `--resume` judges again only what is missing, incomplete, or was judged under another
+  rubric, answer or pinned model. Exit 3 means some rows are still incomplete.
+- A prompt that any arm lost is left out of every arm, and named on stderr.
+- The claim-preservation `score` stays on the row for reporting. `--no-claim-score` skips
+  it and halves the judge calls.
+- **Calibration.** [`published/core-calibration.jsonl`](./published/core-calibration.jsonl)
+  holds 15 written question/reference/candidate pairs with labels: three each that only
+  drop secondary material, miss the answer, miss the key reason, state something wrong,
+  or lose a safety warning. The labels were written by a model at the maintainer's request
+  (`label_source: model-delegated`) and fixed before the judge ran; no person has
+  reviewed them. `tests/test_core_fidelity_floor.js` requires the judge to match at
+  least 90% of them (same `core_pass`, same `safety_kept`, and the same verdict on the
+  item the pair was written to break) and to pass every "only drops secondary material"
+  pair. Changing the rubric or a pair makes its verdict stale, which
+  `test_core_judge.py` catches.
+
+```bash
+# three arms; quote the list, and keep --cwd outside $HOME
+python3 benchmarks/run.py \
+  --prompts benchmarks/prompts/ko-report.txt \
+  --arms 'normal,normal#2,scrooge:ko/full' \
+  --isolate-memory --cwd "$TMPDIR/scrooge-core-gen" --resume \
+  --output benchmarks/results-ko-core.jsonl
+
+python3 benchmarks/fidelity/core_judge.py \
+  --results benchmarks/results-ko-core.jsonl \
+  --prompts benchmarks/prompts/ko-report.txt \
+  --candidate-arms 'normal#2,scrooge:ko/full' --workers 4 --resume \
+  --output benchmarks/fidelity/results-ko-core.jsonl
+
+# after a rubric change: re-judge the calibration pairs in place
+python3 benchmarks/fidelity/core_judge.py --calibrate benchmarks/published/core-calibration.jsonl
+```
+
 Known limits (deterministic signals): the no-corruption and safety rates are NOISY
 on independent generations (different register answers legitimately use different
 code/words), which is why they are informational, not the gate — for a hard gate use

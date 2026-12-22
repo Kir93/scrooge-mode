@@ -10,6 +10,8 @@ No paid API key required — uses the user's subscription `claude` CLI.
 
 Arm syntax (comma-separated to --arms):
   normal                       — no rule injection (baseline).
+  normal#N                     — the same baseline run again (N >= 2), as its own arm: the
+                                 control for how much two default answers differ.
   terse                        — generic "answer concisely" control arm.
   style:NAME                   — Claude Code output style NAME (e.g. style:Concise) via
                                  `--settings`; no rule text. Needs --system-prompt-mode append.
@@ -97,6 +99,8 @@ def resolve_arm(spec: str) -> tuple[str, str]:
     """Return (label, rule_text) for an arm spec. Empty rule_text = baseline."""
     if spec == "normal":
         return "normal", ""
+    if re.fullmatch(r"normal#([2-9]|[1-9]\d+)", spec):
+        return spec, ""
     if spec == "terse":
         return "terse", TERSE_CONTROL_SYSTEM
     if spec.startswith("style:"):

@@ -164,22 +164,24 @@ def build_judge_prompt(baseline: str, candidate: str) -> str:
 
 
 def call_judge(baseline: str, candidate: str, model: Optional[str],
-               timeout: int = 120) -> tuple[Optional[str], Optional[str]]:
+               timeout: int = 120, extra_args: Sequence[str] = (),
+               cwd: Optional[Path] = None) -> tuple[Optional[str], Optional[str]]:
     """Run the equivalence judge once. Returns (verdict_text, error).
 
     Uses `claude --print --system-prompt JUDGE_SYSTEM -- <prompt>`. The `--`
     separator guards prompts beginning with `-`. No API key (subscription auth).
-    Runs in JUDGE_CWD so the per-call session JSONL lands outside the repo.
+    Runs in JUDGE_CWD (or `cwd`) so the per-call session JSONL lands outside the repo.
     """
     prompt = build_judge_prompt(baseline, candidate)
     cmd = ["claude", "--print", "--system-prompt", JUDGE_SYSTEM]
     if model:
         cmd += ["--model", model]
-    cmd += ["--", prompt]
-    JUDGE_CWD.mkdir(parents=True, exist_ok=True)
+    cmd += [*extra_args, "--", prompt]
+    cwd = cwd or JUDGE_CWD
+    cwd.mkdir(parents=True, exist_ok=True)
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
-                           cwd=JUDGE_CWD)
+                           cwd=cwd)
     except subprocess.TimeoutExpired:
         return None, "judge timeout"
     if r.returncode != 0:
@@ -209,7 +211,8 @@ def deterministic_and_score(baseline: str, candidate: str,
 
 
 def judge_pair(baseline: str, candidate: str, model: Optional[str],
-               timeout: int = 120, dry_run: bool = False, runs: int = 1) -> dict:
+               timeout: int = 120, dry_run: bool = False, runs: int = 1,
+               **call_args) -> dict:
     """Score one (baseline, candidate) pair end to end.
 
     dry_run skips the `claude --print` call (no quota) and scores the deterministic
@@ -218,7 +221,8 @@ def judge_pair(baseline: str, candidate: str, model: Optional[str],
     runs > 1 manages judge noise: the equivalence judge is called `runs` times and
     the verdict is the MAJORITY (a tie → None/HOLD, never a coin-flip), with the
     median score. The deterministic half is identical across runs, so it is computed
-    once. Default runs=1 (no extra quota).
+    once. Default runs=1 (no extra quota). `call_args` (extra_args, cwd) go to
+    call_judge unchanged.
     """
     if dry_run:
         result = deterministic_and_score(baseline, candidate, None)
@@ -231,7 +235,7 @@ def judge_pair(baseline: str, candidate: str, model: Optional[str],
     verdicts: list[dict] = []
     errors: list[str] = []
     for _ in range(max(1, runs)):
-        verdict_text, err = call_judge(baseline, candidate, model, timeout)
+        verdict_text, err = call_judge(baseline, candidate, model, timeout, **call_args)
         if err:
             errors.append(err)
             continue
