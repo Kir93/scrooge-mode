@@ -60,9 +60,16 @@ export function scanText(text) {
 // echoed the bench working directory, so the excerpt carried a /Users/ path the
 // enumerated-token scan would otherwise have to guess at. Excerpts stay in the
 // gitignored local file; published rows keep only the scores derived from them.
+// `core_reasons` is core_judge.py's: the judge's free-text rationale, which quotes the
+// answers the same way.
 // `artifact` / `project` are transcript-scan.py's: the verbatim tool argument from
 // ANY project on the machine, and that project's home-path slug.
-const PROSE_KEYS = ['output_text', 'missing_claims', 'artifact', 'project'];
+const PROSE_KEYS = ['output_text', 'missing_claims', 'core_reasons', 'artifact', 'project'];
+
+// A judge's CLI failure text can carry its reply, which quotes the answers. Published
+// rows keep that the call failed and its exit code, not the text.
+const JUDGE_ERROR_KEYS = ['error', 'judge_partial_error', 'claim_error'];
+const JUDGE_EXIT_DETAIL_RE = /^(judge exit -?\d+):[\s\S]*$/;
 
 // Structural checks on a parsed JSONL row: the prose keys must be gone (D2, full
 // removal — a truncated remnant is rejected because its key still being present
@@ -71,6 +78,9 @@ export function scanRow(row) {
   const leaks = [];
   if (!row || typeof row !== 'object') return leaks;
   for (const k of PROSE_KEYS) if (k in row) leaks.push(`${k}-present`);
+  for (const k of JUDGE_ERROR_KEYS) {
+    if (typeof row[k] === 'string' && JUDGE_EXIT_DETAIL_RE.test(row[k])) leaks.push(`${k}-detail`);
+  }
   const sf = row.session_file;
   if (typeof sf === 'string' && /[/\\]/.test(sf)) leaks.push(`session-path:${sf}`);
   return leaks;
@@ -83,6 +93,7 @@ export function toPublishRow(row) {
   for (const [k, v] of Object.entries(row)) {
     if (PROSE_KEYS.includes(k)) continue;
     if (k === 'session_file' && typeof v === 'string') out[k] = v.replace(/^.*[/\\]/, '');
+    else if (JUDGE_ERROR_KEYS.includes(k) && typeof v === 'string') out[k] = v.replace(JUDGE_EXIT_DETAIL_RE, '$1');
     else out[k] = v;
   }
   return out;

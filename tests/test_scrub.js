@@ -53,6 +53,24 @@ test('toPublishRow drops output_text and basenames session_file', () => {
   assert.equal(row.output_tokens, 972);
 });
 
+test('core_reasons (judge rationale quoting the answers) is flagged and dropped', () => {
+  const row = { core_pass: true, core_reasons: ['the candidate says ...'] };
+  assert.ok(scanRow(row).includes('core_reasons-present'));
+  assert.deepEqual(toPublishRow(row), { core_pass: true });
+});
+
+test('judge failure text is cut to its exit code; other errors stay', () => {
+  for (const k of ['error', 'judge_partial_error', 'claim_error']) {
+    const row = { [k]: 'judge exit 1: {"result":"quoted\nanswer"}' };
+    assert.ok(scanRow(row).includes(`${k}-detail`));
+    assert.deepEqual(toPublishRow(row), { [k]: 'judge exit 1' });
+    assert.deepEqual(scanRow(toPublishRow(row)), []);
+  }
+  const kept = { error: 'judge timeout', judge_partial_error: null };
+  assert.deepEqual(toPublishRow(kept), kept);
+  assert.deepEqual(scanRow(kept), []);
+});
+
 test('toPublishRow leaves a bare-basename session_file unchanged', () => {
   assert.equal(toPublishRow({ session_file: 'abc.jsonl' }).session_file, 'abc.jsonl');
 });
