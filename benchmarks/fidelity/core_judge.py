@@ -311,6 +311,7 @@ def base_row(pid: int, run: int, arm: str, ref: dict, cand: dict, reference_arm:
     rt, ct = ref["output_tokens"], cand["output_tokens"]
     row = {"prompt_id": pid, "run": run, "arm": arm, "output_tokens": ct,
            "tool_use_output_tokens": cand.get("tool_use_output_tokens"),
+           "turns": cand.get("turns"),
            "model": cand.get("model")}
     if arm != reference_arm:
         row.update(reference_arm=reference_arm, reference_tokens=rt,
@@ -432,6 +433,7 @@ def run_results(args, cwd: Path) -> int:
         key = (arm, pid, run)
         row = base_row(pid, run, arm, ref, cand, args.reference_arm)
         row["pair_sha"] = shas[key]
+        row["corpus"] = args.prompts.name  # the gate accepts only the held-out one
         if arm == args.reference_arm:
             return row
         call = {"extra_args": JUDGE_ARGS, "cwd": cwd}

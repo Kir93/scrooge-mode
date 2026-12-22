@@ -211,7 +211,8 @@ class TestResultsMode(FakeClaude):
                 bad = (arm, pid) in drop
                 rows.append({"arm": arm, "prompt_id": pid, "run": 0, "output_text": text,
                              "output_tokens": None if bad else tok, "model": "m",
-                             "tool_use_output_tokens": 0, "error": "timeout" if bad else None})
+                             "tool_use_output_tokens": 0, "turns": 1,
+                             "error": "timeout" if bad else None})
         self.results.write_text("".join(json.dumps(r) + "\n" for r in [*rows, *extra]))
 
     def run_main(self, *extra):
@@ -236,6 +237,9 @@ class TestResultsMode(FakeClaude):
         self.assertEqual((r["reference_arm"], r["saved_pct"], r["score"], r["claim_judge_runs"]),
                          ("normal", 60.0, 0.5, 3))
         self.assertNotIn("core_pass", rows[("normal", 0)])
+        # What the published gate checks: held-out corpus, single turn.
+        self.assertEqual({(r["corpus"], r["turns"]) for r in rows.values()},
+                         {(self.prompts.name, 1)})
         self.assertIn(f"| `{self.CAND}` | 2 | 1 | 0/1 | 0 |", out)
         # The judge sees the question, no tools, no user memory, and a cwd outside the repo.
         for c in self.calls():
