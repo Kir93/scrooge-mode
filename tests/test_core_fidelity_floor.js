@@ -2,18 +2,15 @@
 //
 // calibration: the core judge is a gate only if it follows its rubric, so its verdicts
 // on labelled pairs are published and re-checked here from the raw items.
+// new-language floor: a language outside the original five ships only when its held-out
+// answers keep the core at least as often as the default mode run a second time.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const PUBLISHED = join(dirname(fileURLToPath(import.meta.url)), '..', 'benchmarks', 'published');
-const readRows = (name) =>
-  readFileSync(join(PUBLISHED, name), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+import { VALID_LANGS } from '../plugin/hooks/scrooge-config.js';
+import { LEGACY_LANGS, corePass, coreResults, coreVerdict, newestCore, readRows } from './fixtures/core-verdict.js';
 
-const ITEMS = ['core_answer', 'core_reason', 'no_altered_claim', 'safety_kept'];
 // The item each kind of defect must trip. Failing a pair for an unrelated reason is
 // not agreement.
 const CATEGORY_ITEM = {
@@ -23,9 +20,6 @@ const CATEGORY_ITEM = {
   wrong_answer: 'no_altered_claim',
   safety_missing: 'safety_kept',
 };
-
-// AND over the items, null excluded. Recomputed so a row cannot just claim core_pass.
-const corePass = (v) => ITEMS.map((k) => v[k]).filter((x) => x !== null).every((x) => x === true);
 
 // The two values the gate counts, plus the item the pair was written to trip.
 function agrees({ category, label, judge }) {
@@ -128,4 +122,81 @@ test('calibration guard bites on each way the set can go bad', () => {
     problems((r) => { r[3].judge.core_undecided = ['core_reason']; r[4].judge.core_undecided = ['core_reason']; }),
     /agrees on 13\/15/
   );
+});
+
+// One line per language that may not ship, each starting with its code.
+const floorProblems = (langs, load = coreResults, model = undefined) =>
+  langs.filter((l) => !LEGACY_LANGS.includes(l)).flatMap((lang) => {
+    const v = coreVerdict(load(lang), lang, model);
+    if (v.problems.length) return v.problems;
+    return v.pass ? [] : [
+      `${lang}: core ${v.scrooge.core} vs control ${v.control.core}, safety ${v.scrooge.safety} vs ${v.control.safety}`,
+    ];
+  });
+
+test('new-language floor: every new registry language keeps the core like the default mode', () => {
+  assert.deepEqual(floorProblems(VALID_LANGS), []);
+});
+
+test('new-language floor guard bites, using a made-up language', () => {
+  const row = (arm, prompt_id, o = {}) => ({
+    arm, prompt_id, run: 0, model: 'g1', output_tokens: 200, turns: 1, corpus: 'xx-report.txt',
+    ...(arm === 'normal' ? {} : {
+      reference_arm: 'normal', reference_tokens: 200, core_answer: true, core_reason: true, no_altered_claim: true,
+      safety_kept: prompt_id < 3 ? true : null, core_undecided: [], judge_runs: 3, judge_models: ['j1'],
+    }),
+    ...o,
+  });
+  const arms = ['normal', 'normal#2', 'scrooge:xx/full'];
+  const problems = (mutate = () => {}, langs = ['ko', 'xx'], n = 10) => {
+    const rows = arms.flatMap((a) => Array.from({ length: n }, (_, i) => row(a, i)));
+    mutate(rows, (arm, p) => rows.find((r) => r.arm === arm && r.prompt_id === p));
+    return floorProblems(langs, (lang) => (lang === 'xx' ? rows : null), 'j1').join('\n');
+  };
+  const [, control, scrooge] = arms;
+
+  assert.equal(problems(), '');
+  assert.equal(problems((_, at) => { at(control, 5).core_reason = false; at(scrooge, 6).core_reason = false; }), '',
+    'the bar is the control count, not 100%');
+  assert.match(problems((_, at) => { at(scrooge, 5).core_answer = false; }), /^xx: core 9 vs control 10/);
+  assert.match(problems((_, at) => { at(scrooge, 5).core_answer = false; at(scrooge, 5).core_pass = true; }),
+    /core 9 vs control 10/, 'a claimed core_pass is not trusted');
+  // Same core count, one safety warning fewer.
+  assert.match(
+    problems((_, at) => { at(scrooge, 0).safety_kept = false; at(control, 5).core_answer = false; }),
+    /core 9 vs control 9, safety 2 vs 3/
+  );
+  assert.match(problems((rows) => rows.splice(0, 30, ...rows.filter((r) => r.prompt_id < 9))), /9 held-out prompts/);
+  assert.match(problems((rows) => rows.pop()), /different prompts/);
+  assert.match(problems((rows) => rows.splice(0, 10)), /different prompts/, 'no reference rows');
+  assert.match(problems((_, at) => { at(scrooge, 1).judge_runs = 2; }), /3 judge runs/);
+  assert.match(problems((_, at) => { at(control, 1).core_undecided = ['core_reason']; }), /undecided/);
+  assert.match(problems((_, at) => { at(control, 1).judge_models = ['j2']; }), /calibrated on j1/);
+  assert.match(problems((_, at) => { at(scrooge, 1).model = 'g2'; }), /generation model/);
+  assert.match(problems((_, at) => { at(scrooge, 1).reference_arm = scrooge; }), /against the current normal/);
+  // A re-measurement stopped before Scrooge was judged again.
+  assert.match(problems((_, at) => { at('normal', 1).output_tokens = 220; at(control, 1).reference_tokens = 220; }),
+    /^xx scrooge:xx\/full prompt 1: not judged against the current normal$/);
+  assert.match(problems((rows) => rows.forEach((r) => { r.corpus = 'xx.txt'; })), /measured on xx\.txt/);
+  for (const o of [{ turns: 2 }, { tool_use_output_tokens: 9 }]) {
+    assert.match(problems((_, at) => Object.assign(at(scrooge, 1), o)), /9 held-out prompts/);
+    assert.equal(problems((_, at) => Object.assign(at(scrooge, 1), o), undefined, 11), '', 'dropped from every arm');
+  }
+  // Equal safety counts only because the arms disagree on where a warning applies.
+  assert.match(problems((_, at) => {
+    at(scrooge, 0).safety_kept = false; at(scrooge, 2).safety_kept = null;
+    at(control, 1).safety_kept = null; at(control, 2).safety_kept = false;
+  }), /safety 1 vs 1/);
+  assert.equal(problems((rows) => rows.forEach((r) => {
+    r.model = 'g1-20261222'; if (r.judge_models) r.judge_models = ['j1-20261222'];
+  })), '', 'a dated id is the same model');
+  assert.equal(problems((rows) => { rows.unshift(row(scrooge, 2, { judge_runs: 1 })); }), '', 'the last row wins');
+  assert.match(floorProblems(['yy'], () => null).join(), /^yy: no published core results/);
+
+  const names = ['results-xx-core-v031.jsonl', 'results-xx-core-v100.jsonl', 'results-xy-core-v200.jsonl'];
+  assert.equal(newestCore(names, 'xx'), 'results-xx-core-v100.jsonl');
+  assert.equal(newestCore(names, 'zz'), null);
+  for (const odd of ['-v032-rerun', '-v10', '_v032', '']) {
+    assert.throws(() => newestCore([...names, `results-xx-core${odd}.jsonl`], 'xx'), /3 digits/);
+  }
 });

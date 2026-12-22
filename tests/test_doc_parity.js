@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { VALID_LANGS, VALID_DIALS } from '../plugin/hooks/scrooge-config.js';
 import { deriveEstimate } from '../plugin/hooks/scrooge-stats.js';
 import { savingsMeta } from '../plugin/hooks/lang-meta.js';
+import { coreResults, coreVerdict } from './fixtures/core-verdict.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, '..');
@@ -314,4 +315,119 @@ test('both README Surface tables have the same number of rows', () => {
     surfaceRows('README.ko.md', '## 표면').length,
     'README.md and README.ko.md Surface tables disagree on row count'
   );
+});
+
+// (K) The goal sentence sits above the savings headline, and the headline names the
+// workload it was measured on (ADR-006 D1) — a goal below or a bare percentage reads as
+// a claim about every session.
+const GOAL = {
+  'README.md': {
+    goal: /^\*\*Goal:\*\* .*chat-prose output tokens.*half of the default mode.*core preservation/,
+    workload: ['single-turn chat prose', 'output-only'],
+  },
+  'README.ko.md': {
+    goal: /^\*\*목표:\*\* .*chat-prose 출력 토큰.*기본 모드의 절반 이하.*핵심 보존/,
+    workload: ['단일턴 chat prose', '출력만 압축'],
+  },
+};
+for (const [f, { goal, workload }] of Object.entries(GOAL)) {
+  test(`${f} states the goal above a headline that names its workload`, () => {
+    const lines = read(f).split('\n');
+    const goalAt = lines.findIndex((l) => goal.test(l));
+    const headlineAt = lines.findIndex((l) => /~\d+% KO/.test(l));
+    assert.ok(goalAt !== -1, `${f}: goal sentence not found`);
+    assert.ok(goalAt < headlineAt, `${f}: the goal sentence must come before the headline`);
+    for (const w of workload) assert.ok(lines[headlineAt].includes(w), `${f}: headline does not say "${w}"`);
+  });
+}
+
+// (L) Claims nothing here measures. Session cost was measured and is not a saving
+// (ADR-009 D6), and quality is only ever claimed as core preservation (ADR-009 D3).
+const GAP = String.raw`(?:[^.\n]|\.(?! |$))*?`; // to the end of the sentence; "0.9" does not end one
+const COST = String.raw`(?:(?:total|session) cost|총\s*비용|세션\s*비용)`;
+const COST_CLAIM = new RegExp(String.raw`${COST}${GAP}\d\s*%|\d\s*%${GAP}${COST}`, 'i');
+const QUALITY_CLAIM = /100\s*%\s*quality|quality\W*(?:(?:is|of|at|stays)\s+)?100\s*%|same quality|품질[은는이을도]?\W*100\s*%|100\s*%의?\s*품질|같은 품질/i;
+// Emphasis and code marks come off first; "vs." and "e.g." do not end a sentence.
+const forbiddenClaims = (body) =>
+  body.replace(/[*`]/g, '').replace(/\b(vs|e\.g|i\.e)\./gi, '$1').split(/\n|(?<=[.!?])\s/).filter(
+    (s) => COST_CLAIM.test(s) || (QUALITY_CLAIM.test(s) && !/core[- ]preservation|핵심 보존/i.test(s))
+  );
+
+for (const f of ['README.md', 'README.ko.md']) {
+  test(`${f} makes no unmeasured cost or quality claim`, () => {
+    assert.deepEqual(forbiddenClaims(read(f)), []);
+  });
+}
+
+test('forbidden-claim guard bites, and leaves measured wording alone', () => {
+  for (const bad of [
+    'Cuts total cost by 21–31%.',
+    'session cost (0.94×) falls 6%',
+    'Saves 30% of your session cost.',
+    '세션 총비용 30% 절감',
+    '세션 비용을 12.5% 줄임',
+    'Half the tokens, 100% quality.',
+    'Same quality, fewer tokens.',
+    '품질 100% 유지',
+    '품질을 **100%** 유지함.',
+    '100%의 품질',
+    '**100%** quality',
+    'Quality is 100%.',
+    '총 비용 30% 절감',
+    'Cuts total cost vs. the default by 30%.',
+    '| Total cost vs. off | 30% |',
+  ]) assert.equal(forbiddenClaims(bad).length, 1, bad);
+  for (const ok of [
+    'cut total billed output by **52%**',
+    'Core preservation, not 100% quality in general.',
+    '핵심 보존 기준 품질 100%',
+    'Total cost was not measured. Output fell 60%.',
+  ]) assert.deepEqual(forbiddenClaims(ok), [], ok);
+});
+
+// (M) The core-preservation verdict in each README is the one its published rows give.
+// A language without rows fails: the original five may fall short, but not go unreported.
+const CORE_TABLE = {
+  'README.md': { heading: '### Core preservation', pass: 'pass', fail: 'below the default mode' },
+  'README.ko.md': { heading: '### 핵심 보존', pass: '통과', fail: '핵심 보존 미달' },
+};
+
+// Cells after the register name: N, core control, core scrooge, safety control, safety
+// scrooge, verdict.
+function verdictProblems(body, { heading, pass, fail }, langs, load = coreResults, model = undefined) {
+  const [, section = ''] = body.split(`\n${heading}\n`);
+  const rows = section.split(/\n#{2,3} /)[0].split('\n');
+  return langs.flatMap((lang) => {
+    const v = coreVerdict(load(lang), lang, model);
+    if (v.problems.length) return v.problems;
+    const row = rows.find((l) => l.startsWith(`| \`scrooge:${lang}/full\` |`));
+    if (!row) return [`${lang}: no row under "${heading}"`];
+    const got = row.split('|').slice(2, -1).map((c) => c.replace(/\*\*/g, '').trim());
+    const want = [v.n, v.control.core, v.scrooge.core, v.control.safety, v.scrooge.safety, v.pass ? pass : fail].map(String);
+    return JSON.stringify(got) === JSON.stringify(want) ? [] : [`${lang}: README says ${got}, rows say ${want}`];
+  });
+}
+
+for (const [f, spec] of Object.entries(CORE_TABLE)) {
+  test(`${f} core-preservation verdicts match the published rows`, () => {
+    assert.deepEqual(verdictProblems(read(f), spec, VALID_LANGS), []);
+  });
+}
+
+test('verdict guard bites', () => {
+  const spec = CORE_TABLE['README.ko.md'];
+  const rows = ['normal', 'normal#2', 'scrooge:xx/full'].flatMap((arm) =>
+    Array.from({ length: 10 }, (_, prompt_id) => ({
+      arm, prompt_id, run: 0, model: 'g', corpus: 'xx-report.txt', output_tokens: 9, reference_tokens: 9,
+      reference_arm: 'normal', core_answer: true, core_reason: true,
+      no_altered_claim: !(arm.startsWith('scrooge') && prompt_id === 9), safety_kept: null,
+      core_undecided: [], judge_runs: 3, judge_models: ['j'],
+    })));
+  const doc = (cells, heading = spec.heading) => `## 벤치마크\n\n${heading}\n\n| \`scrooge:xx/full\` | ${cells} |\n\n### 다음\n`;
+  const problems = (body, load = () => rows) => verdictProblems(body, spec, ['xx'], load, 'j').join();
+  assert.equal(problems(doc('10 | 10 | 9 | 0 | 0 | **핵심 보존 미달**')), '');
+  assert.match(problems(doc('10 | 10 | 9 | 0 | 0 | 통과')), /xx: README says .*통과/);
+  assert.match(problems(doc('10 | 10 | 10 | 0 | 0 | 핵심 보존 미달')), /rows say 10,10,9/);
+  assert.match(problems(doc('10 | 10 | 9 | 0 | 0 | 핵심 보존 미달', '### 다른 절')), /no row under/);
+  assert.match(problems(doc('10 | 10 | 9 | 0 | 0 | 핵심 보존 미달'), () => null), /xx: no published core results/);
 });
