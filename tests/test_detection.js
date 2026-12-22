@@ -983,6 +983,54 @@ test('uninstall keeps a customized statusLine that merely mentions scrooge-statu
   assert.equal(scriptKept, true, 'the kept statusLine now calls a deleted script');
 });
 
+// Re-running the installer updates a disabled plugin without enabling it, so it must
+// not re-add the badge of a plugin the user turned off.
+function installWithSettings(settings, args = []) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scrooge-badge-'));
+  const bin = path.join(tmp, 'bin');
+  const cfg = path.join(tmp, 'claude');
+  const settingsPath = path.join(cfg, 'settings.json');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(cfg);
+  fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\n[ "$2" = list ] && echo "scrooge@scrooge"\nexit 0\n');
+  fs.chmodSync(path.join(bin, 'claude'), 0o755);
+  const before = JSON.stringify(settings, null, 2);
+  fs.writeFileSync(settingsPath, before);
+  const r = runInstaller(['--only', 'claude', '--config-dir', cfg, ...args], { PATH: `${bin}:/usr/bin:/bin` });
+  const after = fs.readFileSync(settingsPath, 'utf8');
+  const scriptCopied = fs.existsSync(path.join(cfg, 'hooks', 'scrooge-statusline.sh'));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  return { r, before, after, settings: JSON.parse(after), scriptCopied };
+}
+
+test('install does not add the statusline badge while the plugin is disabled', posixOnly, () => {
+  const disabled = { enabledPlugins: { 'scrooge@scrooge': false } };
+  const { r, before, after, scriptCopied } = installWithSettings(disabled);
+  assert.equal(after, before, 'settings.json was rewritten');
+  assert.equal(scriptCopied, false);
+  assert.match(r.stdout, /plugin is disabled.*statusline badge not added/);
+
+  const dry = installWithSettings(disabled, ['--dry-run']);
+  assert.match(dry.r.stdout, /plugin is disabled.*statusline badge not added/);
+  assert.doesNotMatch(dry.r.stdout, /would set statusLine/);
+});
+
+test('install still adds the statusline badge when the plugin is not disabled', posixOnly, () => {
+  for (const s of [{}, { enabledPlugins: { 'scrooge@scrooge': true } }, { enabledPlugins: { 'other@x': false } }]) {
+    const { settings, scriptCopied } = installWithSettings(s);
+    assert.match(settings.statusLine?.command || '', /scrooge-statusline\.sh/, JSON.stringify(s));
+    assert.equal(scriptCopied, true);
+  }
+});
+
+test('a statusLine the user already has is kept, and its script refreshed, while the plugin is disabled', posixOnly, () => {
+  const statusLine = { type: 'command', command: 'bash "/x/scrooge-statusline.sh"' };
+  const { before, after, scriptCopied } = installWithSettings({ enabledPlugins: { 'scrooge@scrooge': false }, statusLine });
+  assert.equal(after, before);
+  assert.equal(scriptCopied, true);
+});
+
 test('a Codex payload copy failure is recorded and the run still finishes (S3-11)', posixOnly, () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scrooge-payload-'));
   const empty = path.join(tmp, 'empty');

@@ -433,10 +433,21 @@ function installClaude(opts, results) {
   process.stdout.write('\n');
 }
 
+// True when the plugin is disabled and no statusLine exists. An update leaves the
+// plugin disabled, so re-running must not bring back a badge the user removed.
+function badgeUnwanted(settingsPath) {
+  try {
+    const s = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    return !s.statusLine && s.enabledPlugins?.[`${PLUGIN}@${PLUGIN}`] === false;
+  } catch (_) {
+    return false; // missing or unparseable → wireStatusline handles it
+  }
+}
+
 // The plugin manifest wires the UserPromptSubmit hook, but Claude Code plugin
 // manifests cannot declare a statusLine. Copy the badge script to the config
 // dir and register it in settings.json — only when no statusLine exists yet, so
-// we never clobber the user's own.
+// we never clobber the user's own, and never for a disabled plugin.
 function wireStatusline(opts, results) {
   const root = pluginRoot();
   if (!root) { process.stdout.write('  (statusline: run from a clone to install the badge)\n'); return; }
@@ -446,6 +457,10 @@ function wireStatusline(opts, results) {
   const dest = path.join(hooksDir, 'scrooge-statusline.sh');
   const settingsPath = path.join(cfg, 'settings.json');
 
+  if (badgeUnwanted(settingsPath)) {
+    process.stdout.write('  plugin is disabled — statusline badge not added. Enable it and re-run to add the badge.\n');
+    return;
+  }
   if (opts.dryRun) {
     process.stdout.write(`  would copy ${src} → ${dest}\n  would set statusLine in ${settingsPath} (if absent)\n`);
     return;
