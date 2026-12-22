@@ -49,7 +49,9 @@ toggles the mode — no slash required:
   so a long pasted text that merely contains a cue never toggles the mode.
 - Deactivate: "stop scrooge" / "스크루지 꺼".
 - Negation guard: "don't talk like scrooge" / "스크루지처럼 말하지 마" is ignored
-  (no activation). A valid `/scrooge` command always wins over NL in the same turn.
+  (no activation), and so is any cue with a negation before it. A negation in a
+  later clause does not cancel the cue ("talk like scrooge, don't use emoji"
+  activates; "stop scrooge, don't ask again" clears). A valid `/scrooge` command always wins over NL in the same turn.
 
 This NL parsing is deterministic and hook-side. It is distinct from the trigger
 hints in this skill's `description` frontmatter, which only help a host's

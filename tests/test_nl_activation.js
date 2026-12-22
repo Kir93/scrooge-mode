@@ -16,7 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseNaturalActivation, NL_MAX_CODEPOINTS } from '../plugin/hooks/nl-activation.js';
-import { readState } from '../plugin/hooks/scrooge-config.js';
+import { LANG_META } from '../plugin/hooks/lang-meta.js';
+import { readState, isOffTombstone } from '../plugin/hooks/scrooge-config.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, '..');
@@ -302,6 +303,108 @@ test('(zh) 别 inside a benign word (识别) does not suppress a real activation
   assert.deepEqual(parseNaturalActivation('像斯克鲁奇一样识别这段代码'), { action: 'set', lang: 'zh', dial: 'full' });
 });
 
+// ---- Layer 1e: clause-scoped negation (nl-negation-proximity) ----
+// A negation cancels a cue only from the start of the prompt up to the end of the
+// cue's own clause. A later clause is a separate instruction.
+
+test('clause-scoped negation keeps activation: a later-clause negation does not cancel the cue', () => {
+  const cases = [
+    ['스크루지처럼 답해줘, 이모지는 쓰지 마', 'ko'],
+    ["talk like scrooge, don't use emoji", 'en'],
+    ['スクルージみたいに答えて、絵文字は使わないで', 'ja'],
+    ['स्क्रूज की तरह जवाब दो, इमोजी मत लगाओ', 'hi'],
+    ['像斯克鲁奇一样回答，不要用表情', 'zh'],
+    // The negation may be in another language than the cue.
+    ["스크루지처럼 답해줘, don't use emoji", 'ko'],
+    // Accepted trade-off: a comma right after the cue ends its clause too.
+    ['스크루지처럼 말하는 거, 하지 마', 'ko'],
+    ['スクルージみたいに、話さないで', 'ja'],
+    ['स्क्रूज की तरह, मत बोलो', 'hi'],
+  ];
+  for (const [p, lang] of cases) {
+    assert.deepEqual(parseNaturalActivation(p), { action: 'set', lang, dial: 'full' }, p);
+  }
+});
+
+test('clause-scoped negation keeps deactivation: a later-clause negation does not cancel the off cue', () => {
+  for (const p of [
+    '스크루지 꺼줘, 다시 켜지 마',
+    "stop scrooge, don't ask again",
+    "stop scrooge. I said don't stop scrooge earlier", // first match decides
+    'スクルージやめて、もう使わないで',
+    'स्क्रूज बंद करो, फिर मत चलाओ',
+    '关闭斯克鲁奇，不要再开',
+  ]) {
+    assert.deepEqual(parseNaturalActivation(p), { action: 'off' }, p);
+  }
+});
+
+test('negation before or inside the cue clause still cancels', () => {
+  for (const p of [
+    'Never, ever talk like scrooge',
+    "don't use emoji, slang, or talk like scrooge",
+    '이모지는 쓰지 마, 스크루지처럼 답해줘',
+    "don't stop scrooge yet. ok, stop scrooge now",
+    'स्क्रूज की तरह बोलो मत!', // the clause cut lets मत end the scope
+    '스크루지처럼 말하지 마, 평소처럼 해줘',
+    '스크루지 끄지 마, 계속해',
+    '스크루지\n처럼 말하지 마', // a line break inside the cue is not its clause end
+  ]) {
+    assert.equal(parseNaturalActivation(p), null, p);
+  }
+});
+
+test('clause boundaries: each boundary character ends the cue clause', () => {
+  const boundaries = ['\n', '\u2028', '\u2029', ',', '.', ';', '!', '?', '，', '。', '；', '！', '？', '、', '।', '॥', '،', '؛', '؟'];
+  for (const b of boundaries) {
+    const p = `스크루지처럼 답해줘${b} 이모지는 쓰지 마`;
+    assert.deepEqual(parseNaturalActivation(p), { action: 'set', lang: 'ko', dial: 'full' }, JSON.stringify(p));
+  }
+  for (const p of [
+    '스크루지처럼 답해줘 이모지는 쓰지 마', // no boundary
+    '스크루지처럼 README.md 쓰지 마', // `.` inside a word
+    '스크루지처럼 v0.31 쓰지 마',
+    '스크루지처럼 1,000자씩 답하지 마', // `,` between digits
+  ]) {
+    assert.equal(parseNaturalActivation(p), null, p);
+  }
+});
+
+test('clause boundaries: a line break inside the negation itself does not hide it', () => {
+  for (const p of ['스크루지 끄지\n마', '스크루지처럼 말하지\n마']) {
+    assert.equal(parseNaturalActivation(p), null, JSON.stringify(p));
+  }
+});
+
+test('clause boundaries: punctuation the cue itself consumed ends its clause', () => {
+  // No shipped cue ends in punctuation mid-prompt, so inject a language that does.
+  const never = /(?!)/;
+  LANG_META.xx = { nlCue: { name: never, activate: /zzgo!/, off: never, negate: never, meta: never, strong: never } };
+  try {
+    assert.deepEqual(parseNaturalActivation("zzgo! don't use emoji"), { action: 'set', lang: 'xx', dial: 'full' });
+  } finally {
+    delete LANG_META.xx;
+  }
+});
+
+test('precedence: length, then meta, then off, then activate', () => {
+  // 1. The length guard beats a clean cue.
+  assert.equal(parseNaturalActivation('stop scrooge, ' + 'x'.repeat(NL_MAX_CODEPOINTS)), null);
+  // 2. The meta guard runs before the off cue, whatever the negation scope is…
+  assert.equal(parseNaturalActivation('스크루지 꺼줘, 설명은 하지 마'), null);
+  // …and a strong cue lifts it, so the off cue then decides.
+  assert.deepEqual(parseNaturalActivation('스크루지처럼 설명하던 거 그만, 스크루지 꺼줘'), { action: 'off' });
+  // 3. An off cue beats an activate cue, and a negated one does not fall through.
+  assert.equal(parseNaturalActivation('스크루지처럼 답하지 말고 스크루지 꺼줘'), null);
+  assert.deepEqual(parseNaturalActivation('스크루지처럼 답해줘, 아니 스크루지 꺼줘'), { action: 'off' });
+  assert.equal(parseNaturalActivation('스크루지 끄지 마, 스크루지처럼 답해줘'), null);
+  // Activate cue first: here only the no-fall-through rule keeps this null.
+  assert.equal(parseNaturalActivation('스크루지처럼 답해줘, 스크루지 끄지 마'), null);
+  // Several languages: the first in table order decides, for off and activate alike.
+  assert.equal(parseNaturalActivation('stop scrooge, 스크루지 끄지 마'), null);
+  assert.deepEqual(parseNaturalActivation('talk like scrooge, 스크루지처럼 답해줘'), { action: 'set', lang: 'ko', dial: 'full' });
+});
+
 // ---- Layer 2: hook integration (black-box) ----
 
 const tmpDirs = [];
@@ -447,4 +550,23 @@ test('a pasted log carrying an off cue does not deactivate through the hook', ()
   const { ctx } = runHook(cfg, log, 'nlE');
   assert.doesNotMatch(ctx, /SCROOGE OFF/);
   assert.equal(readState(path.join(cfg, '.scrooge', 'sessions', 'nlE')).lang, 'ko');
+});
+
+// ADR-009 D4: a register the user asked to turn off must not stay on.
+test('stale activation: an off request with a later-clause negation turns the session off', () => {
+  const cfg = freshConfig();
+  const sp = path.join(cfg, '.scrooge', 'sessions', 'nlF');
+  runHook(cfg, '/scrooge ko', 'nlF');
+
+  const kept = runHook(cfg, '스크루지 끄지 마', 'nlF');
+  assert.doesNotMatch(kept.ctx, /SCROOGE OFF/);
+  assert.equal(readState(sp).lang, 'ko');
+
+  const { ctx } = runHook(cfg, '스크루지 꺼줘, 다시 켜지 마', 'nlF');
+  assert.match(ctx, /SCROOGE OFF/);
+  assert.equal(isOffTombstone(sp), true); // a tombstone, not a deleted file
+  assert.equal(readState(path.join(cfg, '.scrooge', 'default')), null);
+
+  // The next plain prompt stays off.
+  assert.equal(runHook(cfg, '이 함수 설명해줘', 'nlF').ctx, null);
 });

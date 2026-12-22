@@ -30,6 +30,18 @@
 // keeps the session's existing flags, or seeds SCROOGE_DEFAULT_FLAGS on
 // a fresh session, via the set-merge default path in scrooge-activate.js.
 //
+// Precedence — the one place it is written down; tests/test_nl_activation.js pins it:
+//   1. Empty prompt, or more than NL_MAX_CODEPOINTS code points → null (length guard).
+//   2. A name cue and a meta cue without a strong cue → null (meta-question guard).
+//   3. An off cue → null if negated, else off. Never falls through to activate.
+//   4. An activate cue → null if negated, else set.
+//   5. Anything else → null.
+// In 3 and 4, when cues of several languages match, the first in table order decides.
+// A cue is negated by a negation in any language between the start of the prompt and
+// the end of the cue's clause; one in a later clause is a separate instruction.
+// Across paths: a valid slash command in the same prompt beats NL, and an NL set picks
+// the language only for a fresh state (see above).
+//
 // The cues themselves (activate / off / negate / meta / strong, per language) live
 // in LANG_META[lang].nlCue (hooks/lang-meta.js). This parser is now language-agnostic:
 // it ORs each cue across every metaLangs() entry, so a new language is detected the
@@ -46,6 +58,34 @@ import { LANG_META, metaLangs } from './lang-meta.js';
 // are unaffected). Code points, not UTF-16 units, so the cap is script-neutral.
 export const NL_MAX_CODEPOINTS = 80;
 
+// Clause ends, shared by every language so a new LANG_META row needs none of its own:
+// line breaks, ASCII, fullwidth, Devanagari and Arabic punctuation. An ASCII period
+// counts only before whitespace or the end, and an ASCII comma not between digits, so
+// "README.md", "v0.31" and "1,000" stay whole.
+const CLAUSE_END = /[\r\n\u2028\u2029;!?，。；！？、।॥،؛؟]|(?<!\d),|,(?!\d)|\.(?=\s|$)/;
+
+// Index where the cue's clause ends. The search starts at the match's last character,
+// since a cue regex may itself consume the closing punctuation.
+function clauseEnd(text, match) {
+  const from = match.index + match[0].length - 1;
+  const end = text.slice(from).search(CLAUSE_END);
+  return end === -1 ? text.length : from + end;
+}
+
+// Is the cue negated? Everything up to the end of its clause counts, text before the cue
+// included: a leading negation can carry across commas ("Never, ever talk like scrooge").
+function isNegated(text, match, langs) {
+  const end = clauseEnd(text, match);
+  const scope = text.slice(0, end);
+  return langs.some((l) => {
+    const { negate } = LANG_META[l].nlCue;
+    if (negate.test(scope)) return true;
+    // A negation broken by a line wrap ("끄지\n마") starts in scope but ends past it.
+    const m = negate.exec(text);
+    return m !== null && m.index < end;
+  });
+}
+
 // Parse natural-language activation intent from a plain prompt.
 export function parseNaturalActivation(prompt) {
   const text = String(prompt || '').trim();
@@ -54,6 +94,16 @@ export function parseNaturalActivation(prompt) {
 
   const langs = metaLangs();
   const anyCue = (sel) => langs.some((l) => LANG_META[l].nlCue[sel].test(text));
+  // First language (table order) whose cue matches, with the match for its position.
+  const firstCue = (sel) => {
+    for (const lang of langs) {
+      const match = LANG_META[lang].nlCue[sel].exec(text);
+      if (match) return { lang, match };
+    }
+    return null;
+  };
+  // Conservative within its scope: when a negation is present there, prefer a no-op.
+  const negated = (cue) => isNegated(text, cue.match, langs);
 
   // Meta-question guard: a prompt that asks ABOUT scrooge mode — its logic, a bug,
   // how it works — names scrooge alongside a question cue but is not a command.
@@ -62,23 +112,14 @@ export function parseNaturalActivation(prompt) {
     return null;
   }
 
-  // Negation guard: a negation anywhere in the (length-capped) prompt cancels an activation or
-  // deactivation request. Conservative — when negation is present, prefer a no-op.
-  const negated = anyCue('negate');
-
   // Explicit deactivation — unless negated ("스크루지 끄지 마" / "don't turn off
   // scrooge" / "スクルージやめないで"), where the user wants to KEEP the mode.
-  if (anyCue('off')) {
-    return negated ? null : { action: 'off' };
-  }
+  const off = firstCue('off');
+  if (off) return negated(off) ? null : { action: 'off' };
 
-  // Activation — first language (table order) whose activate cue matches. Suppressed
-  // by the negation guard ("스크루지처럼 말하지 마" / "スクルージみたいにしないで").
-  for (const lang of langs) {
-    if (LANG_META[lang].nlCue.activate.test(text)) {
-      return negated ? null : { action: 'set', lang, dial: 'full' };
-    }
-  }
+  // Activation — unless negated ("스크루지처럼 말하지 마" / "スクルージみたいにしないで").
+  const on = firstCue('activate');
+  if (on) return negated(on) ? null : { action: 'set', lang: on.lang, dial: 'full' };
 
   return null;
 }
