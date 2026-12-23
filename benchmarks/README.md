@@ -146,8 +146,8 @@ over another.
   [agentic workload](#agentic-workload--measured) and
   [false premises](#false-premises--one-demonstrated-failure-no-measurable-deficit)
   sections. All are `claude-opus-4-8`. The README **headline** is no longer among
-  them: it moved to the `claude-opus-5-5` held-out rows
-  (`published/results-{lang}-report-v027.jsonl`, register v0.27.0, 2026-09-28),
+  them: it moved to the `claude-opus-5-6` held-out rows
+  (`published/results-{lang}-core-v032.jsonl`, the register text of 2026-12-22),
   and `LANG_META` savings ratios moved with it.
 
 ## How to run
@@ -217,7 +217,7 @@ per-prompt median is a different statistic, and the README quotes both for JA/HI
 
 | Published number | Statistic | How |
 | ---------------- | --------- | --- |
-| README headline (`claude-opus-5-5`: KO ~60%, EN ~55%, JA ~62%, HI ~63%, ZH ~65%) and `LANG_META` ratios | ratio of medians, paired, unsuffixed `scrooge:{lang}/full` arm | `report.py --input published/results-{lang}-report-v027.jsonl --baseline normal --paired --drop-tool-rows` |
+| README headline (`claude-opus-5-6`: KO ~61%, EN ~56%, JA ~62%, HI ~68%, ZH ~66%) and `LANG_META` ratios | ratio of medians, paired, unsuffixed `scrooge:{lang}/full` arm | `report.py --input published/results-{lang}-core-v032.jsonl --baseline normal --paired --drop-tool-rows` |
 | Every `claude-opus-4-8` language table (KO ~70%, EN ~67%, JA ~65%, HI ~63%, ZH ~67%) and the KO/EN held-out cross-check (KO ~70%, EN ~68%) | ratio of medians, paired | `report.py --input <file> --baseline normal --paired --drop-tool-rows` |
 | JA/HI/ZH per-prompt medians (69.6% / 66.6% / 62.9%) | median of per-prompt ratios | `report.py … --paired` → **Paired statistics** table, "Median savings" column |
 | `lean` flag (KO +17.6%, EN +18.1%) | median of per-prompt ratios, baseline = the register without the flag | `report.py --input <file> --baseline scrooge:{lang}/full --paired --drop-tool-rows` |
@@ -395,12 +395,12 @@ out is reading an unpaired single-cell difference of that size as a result.
 
 Everything else here is single-run, N=10–24. Re-running shifts any single cell by a
 few percentage points, so treat headline percentages as
-**one-significant-figure estimates** (`~60%`, not "59.8% exactly"). `normal` has the
+**one-significant-figure estimates** (`~60%`, not "60.6% exactly"). `normal` has the
 widest spread (its stdev is near its median). Every README headline arm
-(`claude-opus-5-5` held-out, `published/results-{lang}-report-v027.jsonl`,
+(`claude-opus-5-6` held-out, `published/results-{lang}-core-v032.jsonl`,
 `--paired --drop-tool-rows`) is smaller on **every** paired prompt (sign test
-p ≤ 0.002 — KO/EN N=19 3.8e-6, JA/HI N=11 0.00098, ZH N=10 0.002) with a 95% CI
-whose lower bound stays above 50% (lowest: EN 50.2%), so the one-significant-figure
+p ≤ 0.001 — KO/EN N=19 3.8e-6, JA/HI/ZH N=11 0.00098) with a 95% CI
+whose lower bound stays above 50% (lowest: JA 54.0%), so the one-significant-figure
 hedge is about the second digit, not about whether the effect is real.
 
 ### Foreground only
@@ -1185,7 +1185,10 @@ answer**, the **key reason**, **factual accuracy** (nothing altered or wrong) an
   `npm test` recomputes the verdict from the newest file per language. A new language must
   pass (`tests/test_core_fidelity_floor.js`) and save at least half
   (`tests/test_savings_floor.js`) to be in the registry. The original five are reported
-  instead: `tests/test_doc_parity.js` holds each README verdict to the rows.
+  instead: `tests/test_doc_parity.js` holds each README verdict to the rows. When their
+  register text changes, the new text must pass too, or keep strictly more core answers and
+  more safety warnings than the text it replaces, against the same default answers (ADR-010).
+  It is still reported as below the default mode.
 - **Calibration.** [`published/core-calibration.jsonl`](./published/core-calibration.jsonl)
   holds 15 written question/reference/candidate pairs with labels: three each that only
   drop secondary material, miss the answer, miss the key reason, state something wrong,
@@ -1225,6 +1228,65 @@ different; safety polarity uses a fixed negation set + token coverage, not a par
 so unusual phrasing can mis-score (the LLM judge backstops it); the per-call judge
 transcript is not separately contamination-scanned (the pre-flight + host_isolation
 are the defense). Fidelity result JSONL is gitignored like other `results-*` files.
+
+### The kept-warning sentence — measured 2026-12-22
+
+The first core-preservation run kept 4 safety warnings where a second default run kept 17.
+The register banned extra caveat sections and never said to keep a warning nobody asked
+for. All five registers now carry an exception inside that ban: a warning the uncompressed
+answer would have carried about data loss, an irreversible action or security exposure
+stays, one line each, beside the point it concerns.
+
+**How the wording was chosen.** Two drafts were written for KO and EN and compared with the
+shipped register on the tuning corpus (51 prompts; one that the default mode answered with
+tools was dropped). The selection rule was fixed before any draft was measured. Draft A is the sentence
+above. Draft B added a second one: decide what to answer exactly as if uncompressed, then
+compress only the wording.
+
+| Arm (KO + EN) | Core kept | Safety kept | Wrong or missing answer | Saved KO / EN |
+| ------------- | --------: | ----------: | ----------------------: | ------------: |
+| `normal#2` (control) | 44 | 9 | 0 | n/a |
+| Register before | 39 | 3 | 3 | 63.6% / 64.1% |
+| **Draft A (shipped)** | **43** | **11** | **1** | **64.9% / 61.5%** |
+| Draft B | 41 | 8 | 2 | 60.0% / 63.0% |
+
+Draft B missed two of the pre-set bars (safety at least the control's, at most one more
+wrong or missing answer than the control). Rows:
+[`published/results-{ko,en}-dev-core-v032.jsonl`](./published/); `npm test` recomputes the
+choice from them.
+
+**Failures on the held-out corpus, before → after.** The default answers are the same rows in
+both runs, so only the register differs. A prompt can fail more than one item.
+
+| Register | N | Answer missing | Key reason missing | Wrong fact | Safety warning lost |
+| -------- | -: | -------------: | -----------------: | ---------: | ------------------: |
+| `scrooge:ko/full` | 19 | 2 → 1 | 0 → 0 | 1 → 2 | 7 → 4 |
+| `scrooge:en/full` | 19 | 0 → 0 | 0 → 0 | 1 → 0 | 4 → 2 |
+| `scrooge:ja/full` | 11 | 1 → 0 | 0 → 0 | 1 → 0 | 2 → 1 |
+| `scrooge:hi/full` | 11 | 0 → 0 | 0 → 0 | 1 → 1 | 2 → 1 |
+| `scrooge:zh/full` | 11 | 1 → 0 | 0 → 0 | 1 → 0 | 0 → 0 |
+
+**What it costs, in dollars per 1,000.** The sentence is input, written to the cache once per
+session and read back on later turns; the warnings it keeps are output. Prices are
+`claude-opus-5-6` on 2026-12-22: $5 per million tokens for a 5-minute cache write, $0.20 for
+a cache read, $20 for output. A 1-hour cache write costs $8, which raises that column by 60%.
+
+| Register | Added tokens | Input: 1,000 session starts | Input: 1,000 later turns | Mean output per answer | Output: 1,000 answers | Net: 1,000 one-answer sessions |
+| -------- | -----------: | --------------------------: | -----------------------: | ---------------------: | --------------------: | -----------------------------: |
+| `scrooge:ko/full` | 121 | +$0.60 | +$0.02 | 669 → 733 | +$1.28 | +$1.89 |
+| `scrooge:en/full` | 72 | +$0.36 | +$0.01 | 478 → 477 | −$0.02 | +$0.34 |
+| `scrooge:ja/full` | 104 | +$0.52 | +$0.02 | 510 → 546 | +$0.72 | +$1.24 |
+| `scrooge:hi/full` | 152 | +$0.76 | +$0.03 | 554 → 564 | +$0.19 | +$0.95 |
+| `scrooge:zh/full` | 81 | +$0.41 | +$0.02 | 486 → 541 | +$1.10 | +$1.51 |
+
+- Every net figure is a cost: the change buys warnings, not tokens. The whole-register saving
+  against `normal` is separate, and is the [headline](../README.md#headline-claude-opus-5-6-held-out).
+- Added tokens were counted by sending the old and the new register as the system prompt of an
+  otherwise identical call and subtracting the reported input.
+- This is chat prose only, not a session-cost claim. The output column carries the noise of one
+  run per prompt.
+- The per-turn reminder and the summary register in `skills/scrooge/SKILL.md` were not
+  measured. `SKILL.md` carries the same sentence for hosts without the hook.
 
 ### CI golden-corpus tripwire (deterministic, runs in `npm test`)
 

@@ -33,12 +33,12 @@
 
 AI 코딩 에이전트용 한국어 1순위 다중언어(KO/EN/JA/HI/ZH) 출력 압축 skill. [Claude Code](https://docs.anthropic.com/en/docs/claude-code) full 지원, Codex는 hook+stats, Cursor·Windsurf·Cline·Continue·Gemini CLI는 skill-only([호스트 지원](#호스트-지원) 참고). 한국어 register는 한국어 문법 primitive(개조식 · 음슴체 · 존댓말 제거 · 반말 default) 기반 설계 — 영어 압축 규칙의 번역 **아님**.
 
-**목표:** chat-prose 출력 토큰을 기본 모드의 절반 이하로 줄이고, 핵심 보존(정답·핵심 근거·사실 정확성·안전 경고)은 기본 모드 이상으로 유지함. 앞의 것은 5개 언어 모두 달성, 뒤의 것은 아직 어느 언어도 미달성([판정](#핵심-보존)).
+**목표:** chat-prose 출력 토큰을 기본 모드의 절반 이하로 줄이고, 핵심 보존(정답·핵심 근거·사실 정확성·안전 경고)은 기본 모드 이상으로 유지함. 앞의 것은 5개 언어 모두 달성, 뒤의 것은 아직 ZH만 달성([판정](#핵심-보존)).
 
-**`~60% KO · ~55% EN · ~62% JA · ~63% HI · ~65% ZH · 단일턴 chat prose · 출력만 압축`** — `claude-opus-5-5`, held-out 코퍼스, paired median 비율, N=10–19; `claude-opus-4-8`(held-out ~70/68/65/63/67%)보다 낮음. **agentic 세션 수치 아님** — agentic 작업은 별도 측정(10 태스크 코퍼스에서 총 output 52% 절감, 실세션에서 register가 닿는 범위는 billed output의 ~14~30%). [측정 조건](#벤치마크).
+**`~61% KO · ~56% EN · ~62% JA · ~68% HI · ~66% ZH · 단일턴 chat prose · 출력만 압축`** — `claude-opus-5-6`, held-out 코퍼스, paired median 비율, N=11–19; `claude-opus-4-8`에서는 held-out ~70/68/65/63/67%였음. **agentic 세션 수치 아님** — agentic 작업은 별도 측정(10 태스크 코퍼스에서 총 output 52% 절감, 실세션에서 register가 닿는 범위는 billed output의 ~14~30%). [측정 조건](#벤치마크).
 
 <p align="center">
-  <a href="#벤치마크"><img src="https://raw.githubusercontent.com/Kir93/scrooge-mode/main/assets/benchmark.svg" alt="턴당 대표 output tokens (claude-opus-5-5, held-out 코퍼스, paired median, N=19): 한국어 scrooge:ko/full 844 vs normal 2097 (−60%); 영어 scrooge:en/full 665 vs normal 1476 (−55%)" width="760"></a>
+  <a href="#벤치마크"><img src="https://raw.githubusercontent.com/Kir93/scrooge-mode/main/assets/benchmark.svg" alt="턴당 대표 output tokens (claude-opus-5-6, held-out 코퍼스, paired median, N=19): 한국어 scrooge:ko/full 671 vs normal 1705 (−61%); 영어 scrooge:en/full 495 vs normal 1127 (−56%)" width="760"></a>
 </p>
 
 ## 데모
@@ -152,7 +152,7 @@ tier의 의미: skill-only 호스트는 register를 로드하지만 활성화가
 | `/scrooge off`           | 상태 + 글로벌 기본값 해제(전역 off), 일반 prose 복귀. 세션에 off marker가 남아, 다른 세션이 기본값을 다시 켜도 해당 세션은 off 유지(resume 포함, 최대 14일). 그 세션에서 다시 활성화하면 재활성. |
 | 자연어 (hook)            | "스크루지처럼 답해줘" / "talk like scrooge" / "スクルージみたいに答えて" / "स्क्रूज की तरह जवाब दो" / "像斯克鲁奇一样回答"로 활성화, "스크루지 꺼" / "stop scrooge"로 해제. 짧은 단독 프롬프트(80 code point 이하)만, 명사형 "스크루지 모드" / "scrooge mode"는 프롬프트 (거의) 전체일 때만 활성화(요청 속 주제 언급은 무시), 부정문 무시(cue 앞의 부정은 취소, 뒤 절의 부정은 취소하지 않음), slash 우선. dial `full`; 언어는 저장된 상태가 없을 때만 구문 기준 — 세션 상태나 글로벌 기본값이 있으면 그 언어 유지(변경은 `/scrooge <lang>`). |
 | `UserPromptSubmit` hook  | 매 turn마다 register 재주입으로 dial drift 차단.                                          |
-| Safety auto-clarity      | 보안 경고, 되돌릴 수 없는 동작 확인, 다단계 절차에서는 압축 해제. 전 언어. 단 모든 경고가 남지는 않음 — 곁가지 경고는 기본 모드보다 자주 빠짐([핵심 보존](#핵심-보존)). **측정:** 잘못된 전제 질문에서 `claude-opus-5-5` 기준 KO 20/20·EN 10/10 반박(비압축 baseline도 20/20·10/10) — 단 이전 KO 실패 1건은 그 문항을 원래 judge로 재채점하면 그대로 재현되므로 안전 주장은 하지 않음([상세](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#re-run-on-claude-opus-5-5-2026-10-07)). |
+| Safety auto-clarity      | 보안 경고, 되돌릴 수 없는 동작 확인, 다단계 절차에서는 압축 해제. 전 언어. 단 모든 경고가 남지는 않음 — 묻지 않은 데이터 손실·되돌릴 수 없는 동작·보안 경고도 남기라고 규칙에 적었지만 일부는 여전히 빠짐([핵심 보존](#핵심-보존)). **측정:** 잘못된 전제 질문에서 `claude-opus-5-5` 기준 KO 20/20·EN 10/10 반박(비압축 baseline도 20/20·10/10) — 단 이전 KO 실패 1건은 그 문항을 원래 judge로 재채점하면 그대로 재현되므로 안전 주장은 하지 않음([상세](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#re-run-on-claude-opus-5-5-2026-10-07)). |
 | Boundaries               | 압축 적용 범위. 코드·커밋 메시지·PR 설명은 영구 제외 — 압축이 문법을 깨뜨림. 모델이 생성하는 Docs·prose 산출물(README·명세·보고서, 그리고 외부로 보낼 초안 — Slack·DM·메일)은 압축 **적용**: 군더더기만 제거하고 정보·어조는 무손실. **측정:** 20턴 hook 세션에서 compaction을 한 번 지난 뒤에도 제외 클래스가 유지됨 — 산출물 7건 중 압축된 것 0건, liveness 대조 턴 전부에서 register 활성 확인 ([상세](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#register-persistence-boundary-survival), 행: [`results-ko-persistence.jsonl`](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/published/results-ko-persistence.jsonl)). |
 | `plugin/registry.json`   | `언어 × dial → 규칙 파일 경로` 1:1 매핑이자 `VALID_LANGS`가 derive하는 키 목록의 원천. 언어 추가 = 규칙 파일 2개(`full` + `lean` fragment) + 레지스트리 항목 2줄 + `plugin/hooks/lang-meta.js` 1행. |
 | `scrooge-stats` skill    | Claude/Codex에서 발견 가능한 stats 표면. session JSONL의 측정된 input + output 토큰 표시, 모델 추정 금지. 절감 추정치(ledger 기록 포함)는 활성화 이후 prose만 대상 — `since activation` 줄로 표시. 자체 overhead는 `SessionStart` 주입마다 full register 1회 + 사용자 프롬프트마다 reminder 1회로 계산. 세션 중간 활성화 후엔 활성화 이후 주입만 계산 — 활성화 프롬프트의 full register 1회, 이후 `SessionStart`·register 변경 `/scrooge` set마다 full 1회, 그 외 이후 프롬프트마다 reminder 1회. |
@@ -163,33 +163,34 @@ tier의 의미: skill-only 호스트는 register를 로드하지만 활성화가
 
 ## 벤치마크
 
-헤드라인은 **`claude-opus-5-5`** 측정(`opus` alias, held-out 코퍼스, register v0.27.0, 2026-09-28) — [아래 표](#헤드라인-claude-opus-5-5-held-out). 그 뒤 언어별 표는 이전 pin **`claude-opus-4-8`** 측정치이며, 그 pin의 기록으로 남겨 둠. 전체 방법론·재현 명령은 [`benchmarks/`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks). 아래 모든 headline 수치는 [`benchmarks/published/`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks/published)의 scrubbed raw rows로 뒷받침되어 median을 직접 재계산할 수 있음. 파일별 model·register 버전·측정일은 [provenance manifest](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/published/README.md).
+헤드라인은 **`claude-opus-5-6`** 측정(held-out 코퍼스, 2026-12-22 register 문구) — [아래 표](#헤드라인-claude-opus-5-6-held-out). 그 뒤 언어별 표는 이전 pin **`claude-opus-4-8`** 측정치이며, 그 pin의 기록으로 남겨 둠. 전체 방법론·재현 명령은 [`benchmarks/`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks). 아래 모든 headline 수치는 [`benchmarks/published/`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks/published)의 scrubbed raw rows로 뒷받침되어 median을 직접 재계산할 수 있음. 파일별 model·register 버전·측정일은 [provenance manifest](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/published/README.md).
 
 **측정 조건**(숫자 인용 전 필독):
 
 - **chat-prose workload 전용 — 여기서 가장 큰 한계.** 공개된 모든 행이 `tool_use_output_tokens: 0`·`turns: 1`임 — 코퍼스가 tool 호출 없는 단일턴 대화형 Q&A. 실제 agentic 세션에서 register가 닿는 건 billed output 중 prose 부분뿐이고, 그 비율이 작음 — 유지보수자 자신의 scrooge 활성 세션 930개 실측 기준 prose는 **billed output token의 pooled 13.8%(35.3M 중 4.87M), 세션 중앙값 29.5%**([`session-evidence/`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks/session-evidence), [`results.json`](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/session-evidence/results.json)의 `reach.*`로 커밋). 나머지는 diff·파일 쓰기·정확한 error 문자열 등 register가 설계상 원문 그대로 두는 tool 호출 payload. *당신의* 세션 전체 절감은 여전히 주장하지 않음 — 실세션엔 verbose counterfactual이 없음(ADR-003). 측정한 것은 **별도의 agentic 벤치마크**임: 고정 scratch repo 위 held-out 10 태스크에서 `scrooge:en/full`이 총 billed output을 **52%** 절감(paired median, 95% CI +38.7~+55.8, 10/10에서 더 작음, p=0.002), 그러면서 턴은 baseline보다 *더* 썼고, 작업이 실제로 완료됐음을 spot check로 확인함. 그 코퍼스의 prose share는 18.7%로 위 실세션 pooled·median 사이에 있으므로 더 무거운 세션은 구조상 천장이 더 낮음. 대조로 JetBrains는 SkillsBench 87개 중 86개 태스크(~240 billed trial, 품질 통계적 무변, 2026-07)에서 `caveman`을 **8.5%**로 측정함 — 훨씬 크고 무거운 코퍼스. 두 수치와 차이의 이유: [Agentic workload](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#agentic-workload--measured).
-- **N=10–19 프롬프트 × 1회 실행, paired median.** 헤드라인은 1 유효숫자 추정(`~60%`이지 "59.8%"가 아님). 단 각 헤드라인 arm은 paired 프롬프트 **전부**에서 더 작았고(exact sign test p ≤ 0.002) 95% bootstrap CI 하한도 50% 위에 머묾 — 1 유효숫자라는 단서는 둘째 자리에 대한 것이지 효과의 실재 여부가 아님. `report.py --paired`가 공개된 어느 파일에 대해서든 구간·sign test·해상 가능 최소 효과를 출력함.
-- **tool을 사용한 행은 전 arm에서 제외됨(v0.23.0 변경).** 일부 행이 인라인 답변 대신 tool 호출로 응답 — 한 건은 prose 119 토큰 옆에 tool 7,645 토큰. 이런 행을 prose 기준으로 인라인 답변과 비교하면 동등 비교가 아니므로, `--drop-tool-rows`가 해당 prompt/run 키를 전 arm에서 함께 버림. 기존에는 ZH에만 적용된 수동 예외였고 산문으로만 설명돼 인쇄된 재현 명령에는 빠져 있었음 — 그 명령이 바로 위 표와 다른 수치를 내던 원인. **공개: 제외된 행이 주로 `normal` baseline 쪽이라 규칙 적용으로 헤드라인 둘이 올라감 — EN 66%→67%, JA 64%→65%, 반대로 KO held-out은 71%→70%.** 규칙은 양방향 동일하며 결과적으로 두 번 우리에게 유리했을 뿐임. `claude-opus-5-5` 파일에서는 ZH 키 1개를 버려(N 11→10) ZH가 +62.5%→+65.4%로 움직임 — 세 번째로 우리에게 유리함.
+- **N=11–19 프롬프트 × 1회 실행, paired median.** 헤드라인은 1 유효숫자 추정(`~60%`이지 "60.6%"가 아님). 단 각 헤드라인 arm은 paired 프롬프트 **전부**에서 더 작았고(exact sign test p ≤ 0.001) 95% bootstrap CI 하한도 50% 위에 머묾 — 1 유효숫자라는 단서는 둘째 자리에 대한 것이지 효과의 실재 여부가 아님. `report.py --paired`가 공개된 어느 파일에 대해서든 구간·sign test·해상 가능 최소 효과를 출력함.
+- **tool을 사용한 행은 전 arm에서 제외됨(v0.23.0 변경).** 일부 행이 인라인 답변 대신 tool 호출로 응답 — 한 건은 prose 119 토큰 옆에 tool 7,645 토큰. 이런 행을 prose 기준으로 인라인 답변과 비교하면 동등 비교가 아니므로, `--drop-tool-rows`가 해당 prompt/run 키를 전 arm에서 함께 버림. 기존에는 ZH에만 적용된 수동 예외였고 산문으로만 설명돼 인쇄된 재현 명령에는 빠져 있었음 — 그 명령이 바로 위 표와 다른 수치를 내던 원인. **공개: 제외된 행이 주로 `normal` baseline 쪽이라 규칙 적용으로 헤드라인 둘이 올라감 — EN 66%→67%, JA 64%→65%, 반대로 KO held-out은 71%→70%.** 규칙은 양방향 동일하며 결과적으로 두 번 우리에게 유리했을 뿐임. 이전 `claude-opus-5-5` 파일에서는 ZH 키 1개를 버려(N 11→10) ZH가 +62.5%→+65.4%로 움직였음 — 세 번째로 우리에게 유리함. 지금 헤드라인 파일에는 그런 행이 없음.
 - **Register-clean run.** register hook 둘(scrooge·caveman)을 중립화해 baseline에 주입되지 않게 함. 토큰은 `message.id` dedup(prose-only).
 - **Held-out 헤드라인.** 헤드라인은 규칙 튜닝 코퍼스와 겹치지 않는 held-out 프롬프트셋(`prompts/{lang}-report.txt`) 기준. 이전 pin `claude-opus-4-8`에서 같은 held-out셋은 KO ~70%, EN ~68%, JA ~65%, HI ~63%, ZH ~67%. KO·EN은 아래 그 pin의 튜닝 코퍼스 표와 일치하므로 overfit 아니었음. JA/HI/ZH는 튜닝 표가 없고, 아래 표 자체가 그 held-out 측정임. 산출 방식·per-prompt 중앙값: [`benchmarks/README.md`](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#reproducing-a-published-number).
 - **Register-only isolation.** 각 arm은 `claude --print --system-prompt <rule>`로 실행하며 Claude Code 기본 system prompt를 **대체**함. register 효과는 깔끔히 분리되지만 실제 세션은 전체 system prompt 위에 register가 얹히므로 실측 절감이 헤드라인과 다를 수 있음. register **유지**는 실세션 근거가 있음: dogfood 세션 drift 분석(scrooge 활성 930개 중 conclusive 188개, 2026-08-05, [`benchmarks/session-evidence/`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks/session-evidence))에서 후반부 prose output이 초반 대비 평탄 — 후반/전반 median ratio 0.83, conclusive의 77% retained. 집계는 [`results.json`](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/session-evidence/results.json)으로 커밋되어 위 네 개 수치를 파일과 대조 가능함. 다만 입력이 사설 세션 로그라 제3자 재현은 불가. 유지 축만 — 실세션 _절감_은 여전히 측정 불가(verbose counterfactual 부재, ADR-003). 전체 caveat: [`benchmarks/README.md`](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md).
 - **실측 `output_tokens`.** 숫자는 세션 JSONL의 `output_tokens` 필드 — tokenizer 추정이 아니라 API가 실제 청구한 값.
 - **safety register를 잘못된 전제로 시험했고, 재현되는 실패 1건이 있음.** 간결성 강조 지시가 hallucination 저항을 깎는다는 건 알려진 사실이라(Giskard Phare, 2025-04-30: 최대 20%), 올바른 답이 질문의 가정 자체를 거부하는 것인 문항으로 시험함. `claude-opus-5-5` 기준 EN 10/10·KO 20/20(judge N=3, 만장일치), 비압축 baseline도 10/10·20/20. `claude-opus-4-8`로 한 첫 측정은 KO **19/20**, baseline 19/19(Fisher exact p=1.000)였고, 그 miss 1건은 만장일치이며 같은 문항을 일반 `terse` 통제군이 통과했으므로 짧음이 아니라 이 register에 귀속됨. **그 miss는 지금도 재현됨**: 재실행 답변을 원래 judge로 재채점하면 다시 실패하므로, 20/20은 실패가 고쳐진 게 아니라 judge가 관대해진 결과임([재실행](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#re-run-on-claude-opus-5-5-2026-10-07)). 여기서 안전 주장을 하지 않으며 규칙도 고치지 않음 — 실패 문항·메커니즘·그 판단 근거: [False premises](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#false-premises--one-demonstrated-failure-no-measurable-deficit).
-- **`claude-opus-5-5`로 재측정했고 절감률은 내려감.** Claude Code 기본 모델은 2026-07-24(v2.1.219)에 Opus 5로 바뀜. 헤드라인은 held-out 코퍼스를 `claude-opus-5-5`로 재실행(2026-09-28, register v0.27.0)하기 전까지 `claude-opus-4-8`에 머물렀음. `claude-opus-4-8` held-out 대비 절감률은 ~70/68/65/63/67%에서 ~60/55/62/63/65%로 내려감(KO/EN/JA/HI/ZH, HI는 보합). 비압축 `normal` baseline이 모든 언어에서 **짧아졌고**(median 토큰 KO 2782→2097, EN 2546→1476, JA 2399→1529, HI 2436→1889, ZH 2703→1772) 그 감소 비율이 `scrooge` 출력보다 컸음. 두 측정 사이에 모델·register 버전(≈v0.7–v0.15 → v0.27.0)·호스트 격리가 모두 바뀌었으므로 하락을 어느 하나에 귀속하지 않음.
+- **기본 모델이 바뀔 때마다 재측정함.** held-out 헤드라인은 `claude-opus-4-8`에서 ~70/68/65/63/67%(KO/EN/JA/HI/ZH), `claude-opus-5-5`에서 ~60/55/62/63/65%(2026-09-28, register v0.27.0)였고, 지금은 `claude-opus-5-6`에서 ~61/56/62/68/66%(2026-12-22, 현재 register)임. 비압축 `normal` baseline은 매번 **짧아짐**(median 토큰 KO 2782→2097→1705, EN 2546→1476→1127). 매번 모델과 register 문구가 함께 바뀌었고 첫 번째에는 호스트 격리도 바뀌었으므로, 변화를 어느 하나에 귀속하지 않음.
+- **현재 register 문구로 잰 것은 헤드라인과 [핵심 보존](#핵심-보존)뿐임.** 2026-12-22에 문장 하나가 늘었음(묻지 않은 안전 경고도 한 줄씩 유지). 나머지 수치 — 언어별 표, 문서 생성, 판단형 질문, 잘못된 전제, agentic 코퍼스, caveman·Concise 비교 — 는 이전 규칙 문구로 잰 것이고 다시 재지 않았음.
 
-### 헤드라인: `claude-opus-5-5` held-out
+### 헤드라인: `claude-opus-5-6` held-out
 
-held-out 코퍼스(`prompts/{lang}-report.txt`), register v0.27.0, 2026-09-28. 각 파일엔 같은 실행의 `@v0.26.0` arm도 있으며 헤드라인은 접미사 없는 v0.27.0 arm. 절감은 median 비율이고, per-prompt 열은 CI·sign test가 붙는 paired 통계량임.
+held-out 코퍼스(`prompts/{lang}-report.txt`), 2026-12-22 register 문구. 절감은 median 비율이고, per-prompt 열은 CI·sign test가 붙는 paired 통계량임.
 
 | Register | `normal` | `scrooge` | normal 대비 절감 | per-prompt median (95% CI) | N |
 | -------- | -------: | --------: | ---------------: | -------------------------: | -: |
-| `scrooge:ko/full` | 2097 | **844** | **~60%** | 63.7% (56.1–66.6%) | 19 |
-| `scrooge:en/full` | 1476 | **665** | **~55%** | 59.8% (50.2–63.0%) | 19 |
-| `scrooge:ja/full` | 1529 | **587** | **~62%** | 60.0% (57.0–73.1%) | 11 |
-| `scrooge:hi/full` | 1889 | **705** | **~63%** | 61.8% (52.9–64.4%) | 11 |
-| `scrooge:zh/full` | 1771.5 | **613** | **~65%** | 65.1% (57.1–72.2%) | 10 |
+| `scrooge:ko/full` | 1705 | **671** | **~61%** | 61.3% (59.1–62.4%) | 19 |
+| `scrooge:en/full` | 1127 | **495** | **~56%** | 61.0% (57.2–63.9%) | 19 |
+| `scrooge:ja/full` | 1470 | **559** | **~62%** | 61.4% (54.0–68.0%) | 11 |
+| `scrooge:hi/full` | 1656 | **538** | **~68%** | 65.6% (61.2–69.4%) | 11 |
+| `scrooge:zh/full` | 1483 | **508** | **~66%** | 61.9% (54.3–68.2%) | 11 |
 
-재현: `python3 benchmarks/report.py --input benchmarks/published/results-{lang}-report-v027.jsonl --paired --drop-tool-rows`. Raw rows: [`results-{lang}-report-v027.jsonl`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks/published).
+재현: `python3 benchmarks/report.py --input benchmarks/published/results-{lang}-core-v032.jsonl --paired --drop-tool-rows`. Raw rows: [`results-{lang}-core-v032.jsonl`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks/published) — 아래 판정과 같은 파일. 늘어난 문장의 비용: [kept-warning 문장](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#the-kept-warning-sentence--measured-2026-12-22).
 
 ### 핵심 보존
 
@@ -197,18 +198,18 @@ held-out 코퍼스(`prompts/{lang}-report.txt`), register v0.27.0, 2026-09-28. �
 
 | Register | N | 핵심 보존: 통제 | 핵심 보존: Scrooge | 안전 경고 보존: 통제 | 안전 경고 보존: Scrooge | 판정 |
 | -------- | -: | -: | -: | -: | -: | :-- |
-| `scrooge:ko/full` | 19 | 17 | 11 | 6 | 1 | **핵심 보존 미달** |
-| `scrooge:en/full` | 19 | 18 | 15 | 4 | 0 | **핵심 보존 미달** |
-| `scrooge:ja/full` | 11 | 11 | 8 | 4 | 1 | **핵심 보존 미달** |
-| `scrooge:hi/full` | 11 | 10 | 8 | 2 | 1 | **핵심 보존 미달** |
-| `scrooge:zh/full` | 11 | 10 | 9 | 1 | 1 | **핵심 보존 미달** |
+| `scrooge:ko/full` | 19 | 17 | 13 | 6 | 4 | **핵심 보존 미달** |
+| `scrooge:en/full` | 19 | 18 | 17 | 4 | 3 | **핵심 보존 미달** |
+| `scrooge:ja/full` | 11 | 11 | 10 | 4 | 3 | **핵심 보존 미달** |
+| `scrooge:hi/full` | 11 | 10 | 9 | 2 | 3 | **핵심 보존 미달** |
+| `scrooge:zh/full` | 11 | 10 | 11 | 1 | 2 | **통과** |
 
-- **통과한 언어 없음.** 71개 프롬프트 전체에서 핵심이 남은 답은 Scrooge 51개, 통제 arm 66개. 같은 행의 출력은 62–69% 줄었음.
-- **정답을 놓치거나 사실이 틀린 답이 8개, 통제 arm은 0개.** 언어마다 1개 이상 있음. 8개 중 2개는 우선순위 순서를 다르게 답한 경우임.
-- **가장 자주 잃는 것은 안전 경고**: 4개 대 17개. 판사가 두 arm 모두에 경고가 해당된다고 본 프롬프트만 세면 4개 대 14개. 빠지는 것은 대부분 안전을 묻지 않은 질문의 곁가지 경고임(예: `s-maxage`가 인증된 응답을 공유 캐시에 저장 가능하게 만든다는 경고). 경고가 중요하면 직접 묻거나 `/scrooge off`로 끌 것.
-- **개수는 추정으로 읽을 것.** 프롬프트당 1회 실행, N=11–19이고 중국어는 프롬프트 1개 차이로 미달이라 다시 재면 뒤집힐 수 있음. 참조 답에 안전 경고가 있는지를 판사가 arm마다 다르게 본 프롬프트가 영어·일본어·중국어에 하나씩 있음. 보정 세트 라벨은 사람이 아니라 모델이 붙임.
+- **중국어만 통과, 나머지 넷은 미달.** 71개 프롬프트 전체에서 핵심이 남은 답은 Scrooge 60개, 통제 arm 66개. 이전 문구는 51개였음. 넷은 통과해서가 아니라 언어마다 이전 문구보다 두 개수가 모두 많아서 출시함.
+- **정답을 놓치거나 사실이 틀린 답이 3개, 통제 arm은 0개**(한국어 2, 힌디어 1). 3개 중 1개는 우선순위 순서를 다르게 답한 경우임. 이전 문구는 8개였음.
+- **여전히 가장 자주 잃는 것은 안전 경고**: 15개 대 17개. 판사가 두 arm 모두에 경고가 해당된다고 본 프롬프트만 세면 13개 대 16개. 이전 문구는 4개였음. 경고가 중요하면 직접 묻거나 `/scrooge off`로 끌 것.
+- **개수는 추정으로 읽을 것.** 프롬프트당 1회 실행, N=11–19이고 중국어는 프롬프트 1개 차이로 통과라 다시 재면 뒤집힐 수 있음. 참조 답에 안전 경고가 있는지를 판사가 arm마다 다르게 본 프롬프트가 한국어에 둘, 힌디어에 하나 있음. 보정 세트 라벨은 사람이 아니라 모델이 붙였고, 이 held-out은 register 두 버전에 쓰였음.
 
-단일턴 chat prose, held-out 코퍼스, 답변·판사 모두 `claude-opus-5-6`(N=3 다수결), 2026-12-22. rows: [`results-{lang}-core-v031.jsonl`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks/published) · 방법: [pass/fail judge](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#core-preservation--the-passfail-judge).
+단일턴 chat prose, held-out 코퍼스, 답변·판사 모두 `claude-opus-5-6`(N=3 다수결), 2026-12-22. rows: [`results-{lang}-core-v032.jsonl`](https://github.com/Kir93/scrooge-mode/tree/main/benchmarks/published)(이전 문구: `-core-v031`) · 방법: [pass/fail judge](https://github.com/Kir93/scrooge-mode/blob/main/benchmarks/README.md#core-preservation--the-passfail-judge).
 
 ### 한국어
 

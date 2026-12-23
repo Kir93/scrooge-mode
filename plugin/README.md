@@ -4,7 +4,7 @@
 
 Scrooge makes Claude answer in a compressed register: no filler, no hedging, no polite padding. Code, error strings, identifiers, and technical terms stay verbatim. Security warnings and irreversible-action steps are always written in normal prose.
 
-**`~60% KO · ~55% EN · ~62% JA · ~63% HI · ~65% ZH`** fewer output tokens on single-turn chat prose (`claude-opus-5-5`, held-out, ratio of paired medians). This is not an agentic-session figure. The benchmark rows are published, and the cost of what Scrooge injects (the full register at each session start, a short reminder per prompt) is counted against the savings — see [Benchmarks](https://github.com/Kir93/scrooge-mode#benchmarks).
+**`~61% KO · ~56% EN · ~62% JA · ~68% HI · ~66% ZH`** fewer output tokens on single-turn chat prose (`claude-opus-5-6`, held-out, ratio of paired medians). This is not an agentic-session figure. The benchmark rows are published, and the cost of what Scrooge injects (the full register at each session start, a short reminder per prompt) is counted against the savings — see [Benchmarks](https://github.com/Kir93/scrooge-mode#benchmarks).
 
 ## Usage
 

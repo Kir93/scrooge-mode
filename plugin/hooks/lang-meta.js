@@ -30,10 +30,10 @@
 //          Every row is derived from a file under benchmarks/published/, so anyone can
 //          recompute the ratio: `report.py --input <results> --paired --drop-tool-rows`,
 //          then 1 − median(scrooge)/median(normal) on the unsuffixed `scrooge:<lang>/full`
-//          arm (the v027 files also carry a same-run `@v0.26.0` arm), rounded to 2
-//          decimals. Rows are the claude-opus-5-5 held-out run (register v0.27.0); the
-//          earlier claude-opus-4-8 ratios (ko .69 en .67 ja .65 hi .63 zh .67) were
-//          retired when the README headline moved to the same files. That published
+//          arm, rounded to 2 decimals. Rows are the claude-opus-5-6 held-out run of the
+//          2026-12-22 register, the same file the README verdict reads; the earlier
+//          claude-opus-5-5 (ko .60 en .55 ja .62 hi .63 zh .65) and claude-opus-4-8
+//          (ko .69 en .67 ja .65 hi .63 zh .67) ratios were retired with their headlines. That published
 //          derivation is the single source these ratios and the README tables share;
 //          tests/test_doc_parity.js asserts the two still agree. (Before this, the
 //          ratios were carried forward from an older opus-4-7 run, ko pointed at a
@@ -103,7 +103,7 @@ export const LANG_META = {
       runFailed: 'scrooge-stats: 실행 실패 — node hooks/scrooge-stats.js 수동 실행.',
     },
     savings: {
-      full: { ratio: 0.60, results: ['benchmarks/published/results-ko-report-v027.jsonl'], n: 19, model: 'claude-opus-5-5' },
+      full: { ratio: 0.61, results: ['benchmarks/published/results-ko-core-v032.jsonl'], n: 19, model: 'claude-opus-5-6' },
     },
     nlCue: {
       name: /스크루지/,
@@ -176,7 +176,7 @@ export const LANG_META = {
       runFailed: 'scrooge-stats: run failed — run node hooks/scrooge-stats.js manually.',
     },
     savings: {
-      full: { ratio: 0.55, results: ['benchmarks/published/results-en-report-v027.jsonl'], n: 19, model: 'claude-opus-5-5' },
+      full: { ratio: 0.56, results: ['benchmarks/published/results-en-core-v032.jsonl'], n: 19, model: 'claude-opus-5-6' },
     },
     nlCue: {
       name: /scrooge/i,
@@ -247,7 +247,7 @@ export const LANG_META = {
       runFailed: 'scrooge-stats: 実行失敗 — node hooks/scrooge-stats.js を手動実行。',
     },
     savings: {
-      full: { ratio: 0.62, results: ['benchmarks/published/results-ja-report-v027.jsonl'], n: 11, model: 'claude-opus-5-5' },
+      full: { ratio: 0.62, results: ['benchmarks/published/results-ja-core-v032.jsonl'], n: 11, model: 'claude-opus-5-6' },
     },
     nlCue: {
       name: /スクルージ/,
@@ -315,7 +315,7 @@ export const LANG_META = {
       runFailed: 'scrooge-stats: चलाना विफल — node hooks/scrooge-stats.js मैन्युअल रूप से चलाएँ।',
     },
     savings: {
-      full: { ratio: 0.63, results: ['benchmarks/published/results-hi-report-v027.jsonl'], n: 11, model: 'claude-opus-5-5' },
+      full: { ratio: 0.68, results: ['benchmarks/published/results-hi-core-v032.jsonl'], n: 11, model: 'claude-opus-5-6' },
     },
     nlCue: {
       name: /स्क्रूज/,
@@ -386,8 +386,7 @@ export const LANG_META = {
       runFailed: 'scrooge-stats: 运行失败 — 请手动运行 node hooks/scrooge-stats.js。',
     },
     savings: {
-      // n=10: --drop-tool-rows drops one tool-using key (N=11 without it reads +62.5%).
-      full: { ratio: 0.65, results: ['benchmarks/published/results-zh-report-v027.jsonl'], n: 10, model: 'claude-opus-5-5' },
+      full: { ratio: 0.66, results: ['benchmarks/published/results-zh-core-v032.jsonl'], n: 11, model: 'claude-opus-5-6' },
     },
     nlCue: {
       name: /斯克鲁奇/,
