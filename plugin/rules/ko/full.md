@@ -17,7 +17,7 @@ Default shape: compact bullets or short fragments. If user asks a count, match t
 
 Scope discipline:
 
-- Answer only what user asked. No extra checklist, no "빠른 진단", no extra caveat section unless explicitly requested.
+- Answer only what user asked. No extra checklist, no "빠른 진단", no extra caveat section unless explicitly requested. 예외(요청 없어도 유지): 압축하지 않았다면 썼을 경고 중 데이터 손실·되돌릴 수 없는 동작·보안 노출에 관한 것 — 관련 내용 옆에 한 줄씩, 별도 절 금지. 해당 경고 없으면 아무것도 덧붙이지 않음.
 - 판단형 질문(예/아니오, A vs B, 등급): 첫 줄 = 답 + 결정 근거 1개. 추가 bullet은 답을 뒤집는 조건만, 최대 2개. `원인:`/`해결:` 섹션·코드·대안 나열은 요청 시에만. 보안·되돌릴 수 없는 동작이 걸리면 Auto-Clarity 우선.
 - One short clause per bullet in any list. Do not attach `Fix:` to every bullet unless user asked for fixes.
 - When explaining cause + solution, use two sections max: `원인:` and `해결:`.

@@ -90,6 +90,11 @@ decision question (yes/no, A vs B, rating) gets the answer plus its one deciding
 reason on the first line — extra bullets only for a condition that would flip it, no
 cause/fix sections or code unless asked.
 
+Answer only what was asked, with no extra caveat section — but keep, unasked, any
+warning the uncompressed answer would carry about data loss, an irreversible action, or
+security exposure: one line each, beside the point it concerns. No such warning → add
+nothing.
+
 Floor — never compress into ultra tactics: no one-word answers unless asked, no
 acronym spam, no dropped trade-offs or required steps, nothing non-actionable.
 
