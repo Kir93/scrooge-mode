@@ -38,7 +38,7 @@ function savings(rows, lang) {
 function savingsProblems(lang, meta, load) {
   if (!meta) return [`${lang}: no savings entry in LANG_META`];
   const files = [meta.results].flat();
-  // The original five keep their `-report-` files. A `-core-` file names its corpus on each
+  // Only the original five may use a `-report-` file. A `-core-` file names its corpus on each
   // row, so a run on the tuning corpus cannot pass for the held-out one.
   const kind = files.length === 1 && files[0].match(/^benchmarks\/published\/results-([a-z]+)-(report|core)-v\d+\.jsonl$/);
   if (!kind || kind[1] !== lang || (kind[2] === 'report' && !LEGACY_LANGS.includes(lang))) {

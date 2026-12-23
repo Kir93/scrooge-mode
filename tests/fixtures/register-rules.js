@@ -25,6 +25,28 @@
 
 import { VALID_LANGS } from '../../plugin/hooks/scrooge-config.js';
 
+// The exception that keeps unasked safety warnings, the ban it qualifies, and the sentence
+// of draft B ("content first"), which measured worse and must not ship with draft A. Draft B
+// was only ever written in ko and en, so there is no ja/hi/zh sentence to look for.
+export const KEEP_WARNING = {
+  en: 'Exception, kept unasked: any warning',
+  ko: '예외(요청 없어도 유지)',
+  ja: '例外（要求がなくても残す）',
+  hi: 'अपवाद (बिना माँगे भी रखें)',
+  zh: '例外(未请求也保留)',
+};
+export const CAVEAT_BAN = {
+  en: 'no extra caveat section',
+  ko: 'no extra caveat section',
+  ja: '余分な caveat 節は禁止',
+  hi: 'अतिरिक्त caveat अनुभाग निषिद्ध',
+  zh: '多余 caveat 段落禁止',
+};
+export const CONTENT_FIRST = {
+  en: 'Content first:',
+  ko: '내용 먼저:',
+};
+
 export const RULES = [
   {
     id: 'ultra-tactics-floor',
@@ -209,6 +231,17 @@ export const RULES = [
     },
     langs: 'all',
     skill: { token: 'decision question' },
+  },
+  {
+    id: 'safety-warning-kept',
+    what: 'the unasked-warning exception inside the extra-caveat ban',
+    dials: ['full'],
+    // Measured 2026-12-22 (Opus 5.6): with the ban alone the register kept 4 of the safety
+    // warnings where a second default run kept 17. `test_register_parity.js` also holds the
+    // exception to the ban's own line, since a ban read without it is the old register.
+    token: KEEP_WARNING,
+    langs: 'all',
+    skill: { token: 'keep, unasked, any' },
   },
 ];
 

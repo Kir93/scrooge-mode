@@ -27,7 +27,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { VALID_LANGS, VALID_DIALS } from '../plugin/hooks/scrooge-config.js';
-import { RULES, langsFor, tokenFor } from './fixtures/register-rules.js';
+import { DECISION } from './fixtures/dev-selection.js';
+import {
+  CAVEAT_BAN, CONTENT_FIRST, KEEP_WARNING, RULES, langsFor, tokenFor,
+} from './fixtures/register-rules.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, '..');
@@ -75,6 +78,21 @@ test('a language-specific rule has not silently spread to languages it would bre
         );
       }
     }
+  }
+});
+
+test('the kept-warning exception sits in the caveat ban, and only the chosen draft shipped', () => {
+  for (const lang of langsFor(RULES.find((r) => r.id === 'safety-warning-kept'))) {
+    const lines = body(lang, 'full').split('\n');
+    const ban = lines.filter((l) => l.includes(CAVEAT_BAN[lang]));
+    assert.equal(ban.length, 1, `${lang}: expected one line banning extra caveat sections`);
+    assert.ok(ban[0].includes(KEEP_WARNING[lang]), `${lang}: the ban lost its kept-warning exception`);
+  }
+  for (const [lang, token] of Object.entries(CONTENT_FIRST)) {
+    assert.equal(
+      body(lang, 'full').includes(token), DECISION === 'B',
+      `${lang}: the "content first" sentence belongs to draft B, the decision is ${DECISION}`
+    );
   }
 });
 

@@ -20,7 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { VALID_LANGS, VALID_DIALS } from '../plugin/hooks/scrooge-config.js';
 import { deriveEstimate } from '../plugin/hooks/scrooge-stats.js';
 import { savingsMeta } from '../plugin/hooks/lang-meta.js';
-import { coreResults, coreVerdict } from './fixtures/core-verdict.js';
+import { changedResults, coreResults, coreVerdict } from './fixtures/core-verdict.js';
+import { KEEP_WARNING } from './fixtures/register-rules.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, '..');
@@ -430,4 +431,131 @@ test('verdict guard bites', () => {
   assert.match(problems(doc('10 | 10 | 10 | 0 | 0 | 핵심 보존 미달')), /rows say 10,10,9/);
   assert.match(problems(doc('10 | 10 | 9 | 0 | 0 | 핵심 보존 미달', '### 다른 절')), /no row under/);
   assert.match(problems(doc('10 | 10 | 9 | 0 | 0 | 핵심 보존 미달'), () => null), /xx: no published core results/);
+});
+
+// (N) The goal sentence names exactly the languages whose verdict is a pass.
+const MET = {
+  'README.md': /the second is (?:met in ([A-Z/ ·,]+?) only so far|not met in any yet)/,
+  'README.ko.md': /뒤의 것은 아직 (?:([A-Z/ ·,]+?)만 달성|어느 언어도 미달성)/,
+};
+function goalProblems(body, re, passing) {
+  const m = body.split('\n').find((l) => /^\*\*(?:Goal|목표):\*\*/.test(l))?.match(re);
+  if (!m) return ['the goal sentence does not say which languages keep the core'];
+  const named = ((m[1] ?? '').match(/[A-Z]{2}/g) ?? []).sort().join();
+  const want = passing.map((l) => l.toUpperCase()).sort().join();
+  return named === want ? [] : [`goal names ${named || 'none'}, passing: ${want || 'none'}`];
+}
+
+for (const [f, re] of Object.entries(MET)) {
+  test(`${f} goal sentence names the languages that pass core preservation`, () => {
+    const passing = VALID_LANGS.filter((l) => coreVerdict(coreResults(l), l).pass);
+    assert.deepEqual(goalProblems(read(f), re, passing), []);
+  });
+}
+
+test('goal guard bites', () => {
+  const goal = (s) =>
+    goalProblems(`intro\n**목표:** 앞. 뒤의 것은 아직 ${s}([판정](#x)).`, MET['README.ko.md'], ['zh', 'ko']).join();
+  assert.equal(goal('KO·ZH만 달성'), '');
+  assert.match(goal('ZH만 달성'), /goal names ZH, passing: KO,ZH/);
+  assert.match(goal('KO·JA·ZH만 달성'), /goal names JA,KO,ZH/);
+  assert.match(goal('어느 언어도 미달성'), /goal names none/);
+  assert.match(goal('모두 달성'), /does not say/);
+  assert.deepEqual(goalProblems('**Goal:** the second is not met in any yet', MET['README.md'], []), []);
+});
+
+// (O) The one-line headline carries the same ratios as LANG_META.
+const headlineRatios = (line) =>
+  Object.fromEntries([...line.matchAll(/~(\d+)% ([A-Z]{2})\b/g)].map(([, n, l]) => [l.toLowerCase(), Number(n)]));
+for (const f of ['README.md', 'README.ko.md', 'plugin/README.md']) {
+  test(`${f} headline percentages are the LANG_META ratios`, () => {
+    const want = Object.fromEntries(benchmarkedLangs.map((l) => [l, Math.round(savingsMeta(l, 'full').ratio * 100)]));
+    assert.deepEqual(headlineRatios(lineMatching(read(f), /~\d+% KO/)), want);
+  });
+}
+
+// The chart repeats the KO/EN medians twice more: its alt text in each README, and the image.
+for (const f of ['README.md', 'README.ko.md', 'assets/benchmark.svg']) {
+  test(`${f} benchmark chart text carries the headline medians`, () => {
+    // The image states them twice, drawn and in <desc>; each has to be right by itself.
+    const texts = f.endsWith('.svg')
+      ? [read(f).replace(/<desc[\s\S]*?<\/desc>/, ''), read(f).match(/<desc[\s\S]*?<\/desc>/)[0].replace(/\(-/g, '(−')]
+      : [lineMatching(read(f), /assets\/benchmark\.svg" alt=/)];
+    for (const lang of ['ko', 'en']) {
+      const { normal, scrooge } = readmeMedians(read('README.md'), lang);
+      const { ratio, model } = savingsMeta(lang, 'full');
+      for (const want of [model, String(normal), String(scrooge), `−${Math.round(ratio * 100)}%`]) {
+        for (const text of texts) assert.ok(text.includes(want), `${f}: chart text for ${lang} lacks ${want}`);
+      }
+    }
+  });
+}
+
+// (P) A changed register reports what it cost and what it moved: added injection tokens,
+// input and output priced apart, and failures per item before and after. Everything but the
+// token count and the prices is recomputed from the published rows.
+const CHANGE_HEADING = '### The kept-warning sentence — measured 2026-12-22';
+const PRICE = { write: 5, read: 0.2, output: 20 }; // claude-opus-5-6, dollars per million tokens
+const dollars = (x) => (Number(x.toFixed(2)) < 0 ? '−' : '+') + '$' + Math.abs(x).toFixed(2);
+
+function changeReportProblems(body, langs, load = changedResults) {
+  const [, section = ''] = body.split(`\n${CHANGE_HEADING}\n`);
+  const tables = section.split(/\n#{2,3} /)[0].split('\n\n').map((b) => b.split('\n').filter((l) => l.startsWith('|')));
+  const cellsOf = (header, lang) => {
+    const row = tables.find((t) => t[0]?.includes(header))?.find((l) => l.startsWith(`| \`scrooge:${lang}/full\` |`));
+    return row?.split('|').slice(2, -1).map((c) => c.trim());
+  };
+  return langs.flatMap((lang) => {
+    const { rows, before } = load(lang);
+    const [old, now] = [before, rows].map((rs) => rs.filter((r) => r.arm === `scrooge:${lang}/full`));
+    const problems = [];
+    const check = (name, got, want) => {
+      if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${lang}: ${name} says ${got}, rows say ${want}`);
+    };
+    const failed = (rs, k) => rs.filter((r) => r[k] === false).length;
+    check('failures', cellsOf('Safety warning lost', lang), [
+      String(now.length),
+      ...['core_answer', 'core_reason', 'no_altered_claim', 'safety_kept'].map((k) => `${failed(old, k)} → ${failed(now, k)}`),
+    ]);
+
+    const cost = cellsOf('Added tokens', lang);
+    const added = Number(cost?.[0]);
+    if (!Number.isInteger(added) || added <= 0) return [...problems, `${lang}: no added injection tokens`];
+    const mean = (rs) => rs.reduce((n, r) => n + r.output_tokens, 0) / rs.length;
+    const input = (added * PRICE.write) / 1000;
+    const output = ((mean(now) - mean(old)) * PRICE.output) / 1000;
+    check('cost', cost.slice(1), [
+      dollars(input), dollars((added * PRICE.read) / 1000), `${mean(old).toFixed(0)} → ${mean(now).toFixed(0)}`,
+      dollars(output), dollars(input + output),
+    ]);
+    return problems;
+  });
+}
+
+test('register change report: the changed registers are priced, with what they still lose', () => {
+  const changed = VALID_LANGS.filter((l) => read(`plugin/rules/${l}/full.md`).includes(KEEP_WARNING[l]));
+  assert.ok(changed.length > 0, 'no changed register found');
+  assert.deepEqual(changeReportProblems(read('benchmarks/README.md'), changed), []);
+});
+
+test('register change report guard bites', () => {
+  const rows = (tokens, lost) => Array.from({ length: 2 }, (_, i) => ({
+    arm: 'scrooge:xx/full', output_tokens: tokens, core_answer: true, core_reason: true, no_altered_claim: true,
+    safety_kept: i >= lost,
+  }));
+  const load = () => ({ before: rows(500, 2), rows: rows(450, 1) });
+  const failures = '2 | 0 → 0 | 0 → 0 | 0 → 0 | 2 → 1';
+  const cost = '100 | +$0.50 | +$0.02 | 500 → 450 | −$1.00 | −$0.50';
+  const problems = ({ f = failures, c = cost, heading = CHANGE_HEADING } = {}) => changeReportProblems([
+    `# x\n\n${heading}`,
+    `| Register | N | Safety warning lost |\n| - |\n| \`scrooge:xx/full\` | ${f} |`,
+    `| Register | Added tokens |\n| - |\n| \`scrooge:xx/full\` | ${c} |`,
+    '### next',
+  ].join('\n\n'), ['xx'], load).join();
+  assert.equal(problems(), '');
+  assert.match(problems({ f: failures.replace('2 → 1', '2 → 0') }), /failures says .*2 → 0, rows say .*2 → 1/);
+  assert.match(problems({ c: cost.replace('−$0.50', '−$1.50') }), /cost says .*−\$1\.50, rows say .*−\$0\.50/);
+  assert.match(problems({ c: cost.replace('100', '120') }), /rows say \+\$0\.60/);
+  assert.match(problems({ c: cost.replace('100', 'n/a') }), /no added injection tokens/);
+  assert.match(problems({ heading: '### Another section' }), /failures says .*no added injection tokens/);
 });
