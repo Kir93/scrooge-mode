@@ -76,7 +76,9 @@ to re-measuring — the conservative direction.
 `--judge-runs 3` (majority verdict per pair) over the **held-out** report corpus, per
 [`benchmarks/README.md`](benchmarks/README.md) § "Fidelity bench" (Steps 1–2 of
 `benchmarks/fidelity/run.py`). Pin `--model` for a reproducible headline; update a
-cited savings/fidelity number only if it actually moves.
+cited savings/fidelity number only if it actually moves. Also re-run
+`benchmarks/fidelity/core_judge.py` on the same corpus and publish
+`results-{lang}-core-v{ver}.jsonl`: the README core-preservation verdicts read that file.
 
 Both steps fan out. `benchmarks/fidelity/fanout.py` judges every language inside one
 host-isolation window (the lock is machine-global, so separately started runners
